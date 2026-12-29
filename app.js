@@ -26,12 +26,13 @@ const state = {
   outItems: load('outItems', {}),       // changes not yet in the Sheet, by ID
   outProducts: load('outProducts', {}),
   link: load('link', null),             // { url, key }
+  pending: load('pending', {}),         // photos not yet uploaded: item ID -> photo ID
   filter: 'All',
   sync: 'idle',
   syncError: '',
 };
 function save() {
-  for (const k of ['items', 'products', 'outItems', 'outProducts', 'link']) {
+  for (const k of ['items', 'products', 'outItems', 'outProducts', 'link', 'pending']) {
     localStorage.setItem(k, JSON.stringify(state[k]));
   }
 }
@@ -50,6 +51,112 @@ function putProduct(p) {
   save();
 }
 
+// A plain-text body avoids a CORS preflight, which Apps Script can't answer.
+async function api(body, ms = 30000) {
+  const res = await fetch(state.link.url, { method: 'POST', body: JSON.stringify({ key: state.link.key, ...body }), signal: AbortSignal.timeout(ms) });
+  const data = await res.json();
+  if (data.error) throw Object.assign(new Error(data.error), { fromSheet: true });
+  return data;
+}
+
+// ---------- photos: kept on this phone, and in Drive once synced ----------
+const isLocal = p => /^local:/.test(p || '');
+const driveId = p => /^https:\/\/drive\.google\.com\/file\/d\/([\w-]+)/.exec(p || '')?.[1];
+const noLocal = o => isLocal(o.photo) ? { ...o, photo: '' } : o;
+const urls = new Map(), missing = new Set(), wanted = new Set();
+let wantTimer;
+
+const db = new Promise((ok, no) => {
+  const r = indexedDB.open('stocktaker', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('photos');
+  r.onsuccess = () => ok(r.result);
+  r.onerror = () => no(r.error);
+});
+db.catch(() => {});
+async function photoStore(mode, run) {
+  const store = (await db).transaction('photos', mode).objectStore('photos');
+  return new Promise((ok, no) => { const r = run(store); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+}
+const getBlob = key => photoStore('readonly', s => s.get(key)).catch(() => null);
+const putBlob = (key, blob) => photoStore('readwrite', s => s.put(blob, key));
+
+function showPhoto(key, blob) {
+  if (!urls.has(key)) urls.set(key, URL.createObjectURL(blob));
+  document.querySelectorAll('[data-photo]').forEach(el => {
+    if (el.dataset.photo === key) el.replaceWith(h('img', { class: el.dataset.cls, src: urls.get(key), alt: '' }));
+  });
+}
+async function loadPhoto(key) {
+  if (missing.has(key) || wanted.has(key)) return;
+  const blob = await getBlob(key);
+  if (blob) return showPhoto(key, blob);
+  if (isLocal(key) || !state.link) return;
+  wanted.add(key);
+  clearTimeout(wantTimer);
+  wantTimer = setTimeout(async () => {
+    const batch = [...wanted].slice(0, 20);
+    try {
+      const { thumbs = {} } = await api({ thumbs: batch }, 60000);
+      for (const id of batch) {
+        if (!thumbs[id]) { missing.add(id); continue; }
+        const got = await (await fetch(thumbs[id])).blob();
+        await putBlob(id, got).catch(() => {});
+        showPhoto(id, got);
+      }
+    } catch { batch.forEach(id => missing.add(id)); } // tried again after the next sync
+    batch.forEach(id => wanted.delete(id));
+    if (wanted.size) { const rest = [...wanted]; wanted.clear(); rest.forEach(loadPhoto); }
+  }, 80);
+}
+
+async function shrink(file) {
+  const img = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const k = Math.min(1, 1200 / Math.max(img.width, img.height));
+  const c = h('canvas');
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  img.close();
+  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('no image')), 'image/jpeg', 0.8));
+}
+const toBase64 = blob => new Promise((ok, no) => {
+  const r = new FileReader();
+  r.onload = () => ok(r.result.split(',')[1]); r.onerror = () => no(r.error);
+  r.readAsDataURL(blob);
+});
+
+async function uploadPhotos() {
+  for (const [itemId, id] of Object.entries(state.pending)) {
+    const item = state.items.find(i => i.id === itemId);
+    const blob = item && await getBlob(`local:${id}`);
+    let link = '';
+    if (blob) {
+      const reply = await api({ photo: { itemId, id, data: await toBase64(blob) } }, 60000);
+      if (!('photo' in reply)) throw Object.assign(new Error('old-script'), { fromSheet: true });
+      link = reply.photo;
+    }
+    if (state.pending[itemId] !== id) continue; // changed again while uploading
+    if (link) {
+      await putBlob(driveId(link), blob).catch(() => {});
+      for (const o of [state.items.find(i => i.id === itemId), state.outItems[itemId]]) if (o) o.photo = link;
+    }
+    delete state.pending[itemId];
+    save();
+  }
+}
+
+async function viewPhoto(photo) {
+  const id = driveId(photo);
+  const img = h('img', { alt: 'Photo of the item' });
+  const note = h('p', {}, 'Loading photo');
+  const box = h('dialog', { id: 'viewer', 'aria-label': 'Photo' }, note, h('button', { type: 'button', class: 'glass', onclick: () => box.close() }, 'Close'));
+  box.addEventListener('close', () => box.remove());
+  document.body.append(box); box.showModal();
+  try {
+    img.src = id ? ((await api({ full: id }, 60000)).full || urls.get(id)) : urls.get(photo) || photo;
+  } catch { if (urls.has(id)) img.src = urls.get(id); }
+  img.getAttribute('src') ? note.replaceWith(img) : note.textContent = 'Can’t load this photo right now.';
+}
+
 let syncing = false, again = false;
 async function sync() {
   if (!state.link) return renderStatus();
@@ -58,25 +165,22 @@ async function sync() {
   state.sync = 'busy'; renderStatus();
   const sentItems = { ...state.outItems }, sentProducts = { ...state.outProducts };
   try {
-    // A plain-text body avoids a CORS preflight, which Apps Script can't answer.
-    const res = await fetch(state.link.url, {
-      method: 'POST',
-      body: JSON.stringify({ key: state.link.key, items: Object.values(sentItems), products: Object.values(sentProducts) }),
-      signal: AbortSignal.timeout(30000),
-    });
-    const data = await res.json();
-    if (data.error) throw Object.assign(new Error(data.error), { fromSheet: true });
+    const data = await api({ items: Object.values(sentItems).map(noLocal), products: Object.values(sentProducts).map(noLocal) }, 60000);
     for (const id in sentItems) if (state.outItems[id] === sentItems[id]) delete state.outItems[id];
     for (const c in sentProducts) if (state.outProducts[c] === sentProducts[c]) delete state.outProducts[c];
     const merged = new Map(data.items.map(i => [i.id, i]));
     for (const i of Object.values(state.outItems)) i.status === 'In stock' ? merged.set(i.id, i) : merged.delete(i.id);
+    for (const [id, photo] of Object.entries(state.pending)) if (merged.has(id)) merged.get(id).photo = `local:${photo}`;
     state.items = [...merged.values()];
+    missing.clear();
     state.products = { ...Object.fromEntries(data.products.map(p => [p.barcode, p])), ...state.outProducts };
-    state.sync = 'ok'; state.syncError = '';
     save(); render();
+    if (Object.keys(state.pending).length) { await uploadPhotos(); render(); }
+    state.sync = 'ok'; state.syncError = '';
   } catch (err) {
     state.sync = 'error';
     state.syncError = err.message === 'bad-key' ? 'The passcode is wrong. Check it in settings.'
+      : err.message === 'old-script' ? 'Your items are synced, but photos need the newer script in your Sheet. They’re saved on this phone until then.'
       : err.fromSheet ? `The Sheet reported a problem: ${err.message}`
       : 'Can’t reach the Sheet. Changes are saved on this phone and will be sent later.';
   }
@@ -101,6 +205,14 @@ function dayTag(days) {
 }
 function thumb(i, cls = 'thumb') {
   const letter = () => h('span', { class: `${cls} letter`, 'aria-hidden': 'true' }, [...(i.item || '?')][0].toUpperCase());
+  const key = isLocal(i.photo) ? i.photo : driveId(i.photo);
+  if (key) {
+    if (urls.has(key)) return h('img', { class: cls, src: urls.get(key), alt: '' });
+    const el = letter();
+    el.dataset.photo = key; el.dataset.cls = cls;
+    loadPhoto(key);
+    return el;
+  }
   if (!/^https:\/\//.test(i.photo || '')) return letter();
   const img = h('img', { class: cls, src: i.photo, alt: '', loading: 'lazy' });
   img.addEventListener('error', () => img.replaceWith(letter()));
@@ -196,7 +308,7 @@ function render() {
 }
 
 function renderStatus() {
-  const waiting = Object.keys(state.outItems).length;
+  const waiting = new Set([...Object.keys(state.outItems), ...Object.keys(state.pending)]).size;
   const [cls, text] = !state.link ? ['local', 'Connect Sheet']
     : state.sync === 'error' ? ['error', waiting ? `${waiting} not synced` : 'Not synced']
     : state.sync === 'busy' ? ['busy', 'Syncing'] : ['ok', 'Synced'];
@@ -252,25 +364,48 @@ function itemForm(item, { scanned = false, note = '' } = {}) {
   const step = n => () => { qty.value = Math.max(1, (Number(qty.value) || 1) + n); };
   const problem = h('p', { class: 'problem', role: 'alert' });
 
-  const form = h('form', { novalidate: true, onsubmit: e => {
+  let picked = null; // a new photo, shrunk and ready to save
+  const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
+    if (!file.files[0]) return;
+    try {
+      picked = await shrink(file.files[0]);
+      frame.replaceChildren(h('img', { class: 'photo', src: URL.createObjectURL(picked), alt: 'New photo' }));
+      frame.disabled = true;
+      pick.textContent = 'Change photo'; problem.textContent = '';
+    } catch { problem.textContent = 'That photo couldn’t be opened. Try another one.'; }
+  } });
+  const frame = h('button', { type: 'button', class: 'frame', 'aria-label': 'View photo', disabled: !item.photo, onclick: () => viewPhoto(item.photo) },
+    thumb({ ...item, item: item.item || '?' }, 'photo'));
+  const pick = h('button', { type: 'button', class: 'pick', onclick: () => file.click() }, item.photo ? 'Change photo' : 'Add photo');
+
+  const form = h('form', { novalidate: true, onsubmit: async e => {
     e.preventDefault();
+    const next = e.submitter?.value === 'next';
     const f = Object.fromEntries(new FormData(form));
-    if (!f.item.trim()) { problem.textContent = 'Give the item a name.'; form.elements.item.focus(); return; }
+    if (!f.item.trim()) { problem.textContent = 'Give the item a name.'; form.elements.namedItem('item').focus(); return; }
     if (!isDate(f.expiry)) { problem.textContent = 'Pick the expiry date.'; date.focus(); return; }
     const out = { original: '', size: '', dateText: '', barcode: '', photo: '', ...item,
       id: item.id || crypto.randomUUID(), item: f.item.trim(), original: f.original.trim(), size: f.size.trim(),
       qty: Math.max(1, Math.round(Number(f.qty)) || 1), expiry: f.expiry, dateType: f.dateType,
       location: f.location, check: '', status: 'In stock' };
+    if (picked) {
+      const id = crypto.randomUUID();
+      try { await putBlob(`local:${id}`, picked); }
+      catch { problem.textContent = 'This phone has no room for the photo. Free some space, then save again.'; return; }
+      out.photo = `local:${id}`;
+      if (!isSample(out)) state.pending[out.id] = id;
+    }
     if (out.barcode) {
-      const p = { barcode: out.barcode, item: out.item, original: out.original, size: out.size, photo: out.photo, location: out.location };
+      const p = { barcode: out.barcode, item: out.item, original: out.original, size: out.size,
+        photo: isLocal(out.photo) ? state.products[out.barcode]?.photo || '' : out.photo, location: out.location };
       if (JSON.stringify(p) !== JSON.stringify(state.products[out.barcode])) putProduct(p);
     }
     putItem(out);
     panel.close();
     toast(isNew ? `Added ${out.item}` : `Saved ${out.item}`);
-    if (e.submitter?.value === 'next') openScanner();
+    if (next) openScanner();
   } },
-    h('div', { class: 'who' }, thumb({ ...item, item: item.item || '?' }, 'photo'),
+    h('div', { class: 'who' }, h('div', { class: 'pic' }, frame, pick, file),
       h('div', {}, field('Name', h('input', { name: 'item', value: item.item || '', autocomplete: 'off', maxlength: '200' })),
         item.barcode && h('p', { class: 'code' }, item.barcode))),
     note && h('p', { class: 'hint' }, note),
@@ -294,7 +429,7 @@ function itemForm(item, { scanned = false, note = '' } = {}) {
       !isNew && h('button', { type: 'button', class: 'line', onclick: () => { panel.close(); finish(item, 'Used'); } }, Number(item.qty) > 1 ? 'Used one' : 'Used'),
       !isNew && h('button', { type: 'button', class: 'line', onclick: () => { panel.close(); finish(item, 'Binned'); } }, Number(item.qty) > 1 ? 'Binned one' : 'Binned')));
   openPanel(isNew ? 'Add item' : 'Edit item', form);
-  if (isNew) (item.item ? date : form.elements.item).focus();
+  if (isNew) (item.item ? date : form.elements.namedItem('item')).focus();
 }
 
 function pastePanel() {
@@ -360,7 +495,7 @@ function settingsPanel() {
         h('button', { type: 'button', class: 'ink', onclick: () => { panel.close(); sync(); } }, 'Sync now'),
         h('button', { type: 'button', class: 'line', onclick: () => copy(inviteLink(state.link), 'Invite link copied') }, 'Copy invite link'),
         h('button', { type: 'button', class: 'line', onclick: () => {
-          if (Object.keys(state.outItems).length && !confirm('Some changes haven’t reached the Sheet. Disconnect anyway? They stay on this phone.')) return;
+          if ((Object.keys(state.outItems).length || Object.keys(state.pending).length) && !confirm('Some changes haven’t reached the Sheet. Disconnect anyway? They stay on this phone.')) return;
           state.link = null; state.sync = 'idle'; state.syncError = ''; save(); renderStatus(); panel.close();
         } }, 'Disconnect')),
       h('p', { class: 'hint' }, 'The invite link includes the passcode, so only send it to people in your household.'));

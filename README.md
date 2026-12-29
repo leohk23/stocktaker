@@ -35,10 +35,25 @@ Phone cameras only work on `https://` pages, so the app needs a web host. Any st
 3. Add the app to the home screen: **Share > Add to Home Screen** on iPhone, or **Install app** in Chrome on Android.
 4. On iPhone, the home screen app starts unconnected. Tap **Connect Sheet** there and paste the invite link.
 
+## Photos
+
+Tap an item, then **Add photo**. The app shrinks the photo and stores it in a private **Stocktaker photos** folder in your Google Drive. The Sheet's Photo column holds a link to it.
+
+An AI assistant can also insert a picture into an item's Photo cell (**Insert > Image > Insert image in cell**). At the next sync, the script moves it to the folder and leaves a link.
+
+The script needs access to Google Drive for this, so only give Sheet edit access to people you trust.
+
+### Updating the script from an earlier version
+
+1. In Apps Script, replace the code with the current `sheet/Code.gs`, put your `REMINDER_EMAILS` back, and save.
+2. Reload the Sheet and choose **Stocktaker > Set up**. Google asks for the new permissions.
+3. Choose **Deploy > Manage deployments > Edit > New version > Deploy**. The link stays the same.
+
 ## Working in the Sheet directly
 
 - You can edit rows or paste the AI's rows into the `Stock` tab, starting in column A. The app picks them up at the next sync.
 - Leave the `ID` and `Updated` columns alone.
 - Don't rename the tabs or reorder the columns.
+- The `Instructions` tab tells an AI assistant how to add rows. You can edit it. To restore the original, delete the tab and choose **Stocktaker > Set up**.
 
 Product names and photos come from [Open Food Facts](https://world.openfoodfacts.org), under the Open Database License.
