@@ -356,7 +356,7 @@ panel.addEventListener('click', e => { if (e.target === panel) panel.close(); })
 const field = (label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
 const select = (name, list, value) => h('select', { name }, list.map(o => h('option', { value: o, selected: o === value }, o)));
 
-function itemForm(item, { scanned = false, note = '' } = {}) {
+function itemForm(item, { scanned = false, note = '', searchFor = '' } = {}) {
   const isNew = !item.id;
   const date = h('input', { type: 'date', name: 'expiry', value: item.expiry || '', min: '2020-01-01', max: '2099-12-31' });
   const quick = [['+3 days', 3], ['+1 week', 7], ['+1 month', 30], ['+6 months', 182], ['+1 year', 365]];
@@ -408,7 +408,8 @@ function itemForm(item, { scanned = false, note = '' } = {}) {
     h('div', { class: 'who' }, h('div', { class: 'pic' }, frame, pick, file),
       h('div', {}, field('Name', h('input', { name: 'item', value: item.item || '', autocomplete: 'off', maxlength: '200' })),
         item.barcode && h('p', { class: 'code' }, item.barcode))),
-    note && h('p', { class: 'hint' }, note),
+    note && h('p', { class: 'hint' }, note, ' ',
+      searchFor && h('a', { href: `https://www.google.com/search?q=${searchFor}`, target: '_blank', rel: 'noopener noreferrer' }, 'Search the web for it')),
     item.dateText && h('p', { class: 'hint' }, `Label says: ${item.dateText}`),
     field('Expiry date', date),
     h('div', { class: 'quick', role: 'group', 'aria-label': 'Quick dates from today' },
@@ -539,19 +540,55 @@ async function getDetector() {
   return detector = new api.BarcodeDetector({ formats });
 }
 
+// Draws part of a picture at a chosen size, so small barcodes get enough pixels to read.
+const work = document.createElement('canvas');
+function cut(src, sx, sy, sw, sh, scale) {
+  work.width = Math.round(sw * scale); work.height = Math.round(sh * scale);
+  work.getContext('2d', { willReadFrequently: true }).drawImage(src, sx, sy, sw, sh, 0, 0, work.width, work.height);
+  return work;
+}
+async function codeIn(det, src) {
+  const hits = await det.detect(src).catch(() => []);
+  return hits.map(x => cleanBarcode(x.rawValue)).find(Boolean);
+}
+async function codeInPhoto(file) {
+  const det = await getDetector();
+  const img = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const { width: w, height: h } = img;
+  try {
+    for (const size of [1600, 2800, 900]) {
+      const code = await codeIn(det, cut(img, 0, 0, w, h, Math.min(1, size / Math.max(w, h))));
+      if (code) return code;
+    }
+    return await codeIn(det, cut(img, w * 0.2, h * 0.2, w * 0.6, h * 0.6, Math.min(2, 2400 / (Math.max(w, h) * 0.6))));
+  } finally { img.close(); }
+}
+
 const scanner = $('scanner');
 let stream;
 function stopCamera() { stream?.getTracks().forEach(t => t.stop()); stream = null; }
 scanner.addEventListener('close', stopCamera);
 
-async function openScanner() {
+async function openScanner(notice = '') {
   const video = h('video', { playsinline: true, muted: true, autoplay: true });
   video.muted = true;
-  const msg = h('p', { class: 'scanMsg', role: 'status' }, 'Point at the barcode');
+  const msg = h('p', { class: 'scanMsg', role: 'status' }, notice || 'Point at the barcode');
   const digits = h('input', { inputmode: 'numeric', placeholder: 'Or type the number', 'aria-label': 'Barcode number', autocomplete: 'off' });
-  const torch = h('button', { type: 'button', class: 'glass', hidden: true }, 'Light');
+  const torch = h('button', { type: 'button', class: 'glass', hidden: true, 'aria-pressed': 'false' }, 'Light');
+  const zoom = h('button', { type: 'button', class: 'glass', hidden: true, 'aria-pressed': 'false' }, 'Zoom');
+  // The phone's own camera focuses better up close. Opening it may close this scanner.
+  const still = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, onchange: async () => {
+    if (!still.files[0]) return;
+    msg.textContent = 'Reading the photo';
+    const code = await codeInPhoto(still.files[0]).catch(() => null);
+    still.value = '';
+    if (code) return found(code);
+    const sorry = 'No barcode found in that photo. Try again closer up, or type the number.';
+    scanner.open ? msg.textContent = sorry : openScanner(sorry);
+  } });
   scanner.replaceChildren(video, h('div', { class: 'aim', 'aria-hidden': 'true' }),
-    h('div', { class: 'scanTop' }, h('button', { type: 'button', class: 'glass', onclick: () => scanner.close() }, 'Close'), torch),
+    h('div', { class: 'scanTop' }, h('button', { type: 'button', class: 'glass', onclick: () => scanner.close() }, 'Close'),
+      h('div', {}, zoom, torch, h('button', { type: 'button', class: 'glass', onclick: () => still.click() }, 'Photo'), still)),
     h('div', { class: 'scanFoot' }, msg, h('form', { onsubmit: e => {
       e.preventDefault();
       const code = cleanBarcode(digits.value);
@@ -562,7 +599,7 @@ async function openScanner() {
   let mine;
   try {
     if (!navigator.mediaDevices) throw new Error('no camera');
-    mine = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } });
+    mine = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
   } catch (err) {
     msg.textContent = err.name === 'NotAllowedError' ? 'Camera access is off. Allow it in your browser settings, or type the number.'
       : 'No camera available. Type the number below the bars.';
@@ -572,19 +609,35 @@ async function openScanner() {
   stream = mine;
   video.srcObject = mine;
   const track = mine.getVideoTracks()[0];
-  if (track.getCapabilities?.().torch) {
-    let on = false;
-    torch.hidden = false;
-    torch.addEventListener('click', () => { on = !on; track.applyConstraints({ advanced: [{ torch: on }] }).catch(() => {}); });
-  }
+  const can = track.getCapabilities?.() || {};
+  const set = {};
+  const apply = change => track.applyConstraints({ advanced: [Object.assign(set, change)] }).catch(() => {});
+  const toggle = (button, change) => {
+    button.hidden = false;
+    button.addEventListener('click', () => {
+      const on = button.getAttribute('aria-pressed') !== 'true';
+      button.setAttribute('aria-pressed', String(on));
+      apply(change(on));
+    });
+  };
+  if (can.focusMode?.includes?.('continuous')) apply({ focusMode: 'continuous' });
+  if (can.torch) toggle(torch, on => ({ torch: on }));
+  if (can.zoom?.max >= 2) toggle(zoom, on => ({ zoom: on ? 2 : Math.max(1, can.zoom.min) }));
   let last = '', det;
   try { det = await getDetector(); } catch { msg.textContent = 'The scanner didn’t load. Type the number instead.'; return; }
+  const started = Date.now();
+  let turn = 0, hinted = false;
   while (scanner.open && stream === mine) {
     if (video.readyState >= 2) {
-      const hits = await det.detect(video).catch(() => []);
-      const code = hits.map(x => cleanBarcode(x.rawValue)).find(Boolean);
+      // Alternate between the whole view and an enlarged middle, for small barcodes.
+      const { videoWidth: w, videoHeight: h } = video;
+      const code = await codeIn(det, turn++ % 2 ? cut(video, w * 0.2, h * 0.2, w * 0.6, h * 0.6, 2) : video);
       if (code && code === last && scanner.open && stream === mine) return found(code); // seen twice in a row
       last = code || last;
+    }
+    if (!hinted && Date.now() - started > 6000) {
+      hinted = true;
+      msg.textContent = 'Not reading? Move back to about 20 cm, or tap Photo.';
     }
     await new Promise(r => setTimeout(r, 90));
   }
@@ -598,9 +651,9 @@ async function found(code) {
   openPanel('Looking it up', h('p', { class: 'hint' }, `Barcode ${code}`));
   const { product, failed } = await lookup(code);
   if (!panel.open) return;
-  itemForm(product || { barcode: code, qty: 1, location: 'Cupboard' }, { scanned: true,
-    note: product ? '' : failed ? 'Couldn’t reach the product database. Type the name and it will be remembered.'
-      : 'This one isn’t in the product database. Type the name once and it will be remembered.' });
+  itemForm(product || { barcode: code, qty: 1, location: 'Cupboard' }, { scanned: true, searchFor: product ? '' : code,
+    note: product ? '' : failed ? 'Barcode read, but the product database can’t be reached. Type the name and it will be remembered.'
+      : 'Barcode read, but this product isn’t in the database. Type the name once and it will be remembered.' });
 }
 
 async function lookup(code) {
@@ -618,7 +671,7 @@ async function lookup(code) {
 }
 
 // ---------- start ----------
-$('scan').addEventListener('click', openScanner);
+$('scan').addEventListener('click', () => openScanner());
 $('byHand').addEventListener('click', () => itemForm({}));
 $('paste').addEventListener('click', pastePanel);
 $('status').addEventListener('click', settingsPanel);

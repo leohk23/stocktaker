@@ -170,7 +170,9 @@ input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--leaf); }
 .aim { position: absolute; left: 50%; top: 42%; width: min(82vw, 440px); height: 190px; transform: translate(-50%, -50%);
   border: 3px solid var(--yellow); border-radius: 14px; box-shadow: 0 0 0 100vmax rgb(5 13 18 / .5); }
 .scanTop { position: absolute; inset: calc(12px + env(safe-area-inset-top)) 14px auto; display: flex; justify-content: space-between; }
+.scanTop > div { display: flex; gap: 8px; }
 .glass { min-height: 46px; padding: 0 18px; border-radius: 9px; background: rgb(5 13 18 / .75); font-weight: 650; }
+.glass[aria-pressed="true"] { background: var(--yellow); color: var(--onYellow); }
 .scanFoot { position: absolute; inset: auto 0 calc(20px + env(safe-area-inset-bottom)); width: min(440px, calc(100% - 28px)); margin: 0 auto; }
 .scanMsg { text-align: center; font-weight: 650; font-size: 18px; margin-bottom: 14px; }
 .scanFoot form { display: flex; gap: 8px; }
