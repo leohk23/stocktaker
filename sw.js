@@ -1,6 +1,6 @@
 // Network first, so updates arrive at once; the saved copy is used offline.
 const CACHE = 'stocktaker-1';
-const SHELL = ['./', 'styles.css', 'app.js', 'logic.js', 'manifest.webmanifest', 'icon-192.png',
+const SHELL = ['./', 'instructions.html', 'styles.css', 'app.js', 'logic.js', 'manifest.webmanifest', 'icon-192.png',
   'vendor/barcode-detector.js', 'vendor/zxing_reader.wasm', 'vendor/anybody.woff2'];
 
 self.addEventListener('install', e => {

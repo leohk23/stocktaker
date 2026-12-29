@@ -432,6 +432,12 @@ function itemForm(item, { scanned = false, note = '' } = {}) {
   if (isNew) (item.item ? date : form.elements.namedItem('item')).focus();
 }
 
+const sheetPrompt = () => `When I send grocery photos, open these instructions and follow them:
+${new URL('instructions.html', document.baseURI).href}
+Add the items to the "Stock" tab of my Stocktaker Google Sheet:
+[paste your Sheet link]
+Afterwards, list each item and expiry date you added, and anything marked CHECK.`;
+
 function pastePanel() {
   const box = h('textarea', { rows: '6', placeholder: 'Paste the AI’s reply here', 'aria-label': 'Rows from the AI' });
   const out = h('div', {});
@@ -459,8 +465,13 @@ function pastePanel() {
       } }, 'Add ticked items'));
   };
   box.addEventListener('input', read);
-  openPanel('Paste a list from AI',
-    h('p', { class: 'hint' }, 'Send your photos to Muse or ChatGPT with these instructions, then paste the reply below.'),
+  openPanel('Add with AI',
+    h('h3', {}, 'If it can edit your Sheet'),
+    h('p', { class: 'hint' }, 'Save this prompt in Muse or ChatGPT and add your Sheet link. Then just send photos. It follows the ',
+      h('a', { href: 'instructions.html', target: '_blank' }, 'instructions page'), '.'),
+    h('button', { type: 'button', class: 'line wide', onclick: () => copy(sheetPrompt(), 'Prompt copied') }, 'Copy prompt'),
+    h('h3', {}, 'If it can only reply'),
+    h('p', { class: 'hint' }, 'Send your photos with these instructions, then paste the reply below.'),
     h('button', { type: 'button', class: 'line wide', onclick: () => copy(AI_PROMPT, 'Instructions copied') }, 'Copy instructions'),
     box, out);
 }

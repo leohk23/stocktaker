@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stocktaker: instructions for AI assistants</title>
+<meta name="description" content="How an AI assistant should add groceries to a Stocktaker Google Sheet.">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="guide">
+<header class="top"><a href="./">Stocktaker</a></header>
+<main>
+<h1>Instructions for AI assistants</h1>
+<p>Add groceries from the person’s photos to the <b>Stock</b> tab of their Stocktaker Google Sheet. Add one row per product and expiry date.</p>
+
+<h2>Before you type</h2>
+<ul>
+<li>Use the first empty row below the existing rows.</li>
+<li>Fill in columns A to J, and L if you can upload the photo. Leave columns K, M and N blank.</li>
+<li>Never change, sort or delete existing rows.</li>
+<li>Do not edit the other tabs, the headers or the script.</li>
+</ul>
+
+<h2>What goes in each column</h2>
+<table>
+<thead><tr><th scope="col">Column</th><th scope="col">What to enter</th><th scope="col">Example</th></tr></thead>
+<tbody>
+<tr><th scope="row">A: Item</th><td>Item name in English.</td><td>Fresh milk</td></tr>
+<tr><th scope="row">B: Original name</th><td>Name as printed on the label, if it is not in English.</td><td>牛乳</td></tr>
+<tr><th scope="row">C: Size</th><td>Size or weight.</td><td>1 L</td></tr>
+<tr><th scope="row">D: Qty</th><td>Whole number.</td><td>2</td></tr>
+<tr><th scope="row">E: Expiry date</th><td>Always YYYY-MM-DD. If only month and year are shown, use the last day of the month. Never guess: leave it blank if you cannot read it.</td><td>2027-01-09</td></tr>
+<tr><th scope="row">F: Date type</th><td>Use by, Best before or Unknown.<br>消費期限 / 此日期前食用 = Use by.<br>賞味期限 / 此日期前最佳 = Best before.</td><td>Best before</td></tr>
+<tr><th scope="row">G: Date text</th><td>The date exactly as printed.</td><td>賞味期限 27.01.09</td></tr>
+<tr><th scope="row">H: Check</th><td>CHECK if anything is unclear, otherwise blank.</td><td></td></tr>
+<tr><th scope="row">I: Location</th><td>Fridge, Freezer or Cupboard. Suggest the best one.</td><td>Fridge</td></tr>
+<tr><th scope="row">J: Status</th><td>Always In stock.</td><td>In stock</td></tr>
+<tr><th scope="row">L: Photo</th><td>Optional. If you can upload the photo of the item, select the cell and use Insert &gt; Image &gt; Insert image in cell. Never insert it over the cells, and never type a link. If you cannot upload it, leave the cell blank and say so.</td><td></td></tr>
+</tbody>
+</table>
+
+<h2>Reading dates</h2>
+<ul>
+<li>Japanese labels are year-month-day: 27.03.12 is 2027-03-12.</li>
+<li>UK labels are day-month-year.</li>
+<li>If the order is unclear, put CHECK in column H.</li>
+<li>Ignore production dates (製造日, 生產日期) and batch codes such as L6123 14:32.</li>
+</ul>
+
+<h2>When you finish</h2>
+<p>Read the new rows back from the Sheet. Then list each item and expiry date you added, and anything marked CHECK. If an edit failed, say so.</p>
+</main>
+</body>
+</html>

@@ -54,6 +54,6 @@ The script needs access to Google Drive for this, so only give Sheet edit access
 - You can edit rows or paste the AI's rows into the `Stock` tab, starting in column A. The app picks them up at the next sync.
 - Leave the `ID` and `Updated` columns alone.
 - Don't rename the tabs or reorder the columns.
-- The `Instructions` tab tells an AI assistant how to add rows. You can edit it. To restore the original, delete the tab and choose **Stocktaker > Set up**.
+- AI assistants follow [instructions.html](instructions.html), which is part of the app. In the app, **With AI > Copy prompt** gives you the prompt to save in ChatGPT or Muse.
 
 Product names and photos come from [Open Food Facts](https://world.openfoodfacts.org), under the Open Database License.

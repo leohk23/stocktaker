@@ -17,28 +17,6 @@ const P_HEADERS = ['Barcode', 'Item', 'Original name', 'Size', 'Photo', 'Locatio
 const STATUSES = ['In stock', 'Used', 'Binned'];
 const PHOTO_FOLDER = 'Stocktaker photos';
 
-const PHOTO_HELP_ = ['L: Photo', 'Optional. If you can upload my photo of the item, select the cell in column L and use Insert > Image > Insert image in cell. Never insert it over the cells, and never type a link. If you cannot upload it, leave the cell blank and tell me.', ''];
-
-const AI_INSTRUCTIONS = [
-  ['Your job', 'Add groceries from my photos to the "Stock" tab. Add one row per product and expiry date.', ''],
-  ['Where to type', 'Use the first empty row below the existing rows, in columns A to J.', ''],
-  ['Do not touch', 'Never change, sort or delete existing rows. Leave columns K, M and N blank. Do not edit the other tabs, the headers or the script.', ''],
-  ['A: Item', 'Item name in English.', 'Fresh milk'],
-  ['B: Original name', 'Name as printed on the label, if it is not in English.', '牛乳'],
-  ['C: Size', 'Size or weight.', '1 L'],
-  ['D: Qty', 'Whole number.', '2'],
-  ['E: Expiry date', 'Always YYYY-MM-DD. If only month and year are shown, use the last day of the month. Never guess: leave it blank if you cannot read it.', '2027-01-09'],
-  ['F: Date type', 'Use by, Best before or Unknown. 消費期限 / 此日期前食用 = Use by. 賞味期限 / 此日期前最佳 = Best before.', 'Best before'],
-  ['G: Date text', 'The date exactly as printed.', '賞味期限 27.01.09'],
-  ['H: Check', 'CHECK if anything is unclear, otherwise blank.', ''],
-  ['I: Location', 'Fridge, Freezer or Cupboard. Suggest the best one.', 'Fridge'],
-  ['J: Status', 'Always In stock.', 'In stock'],
-  PHOTO_HELP_,
-  ['Reading dates', 'Japanese labels are year-month-day. UK labels are day-month-year. If the order is unclear, put CHECK in column H.', '27.03.12 on a Japanese label is 2027-03-12'],
-  ['Ignore', 'Production dates (製造日, 生產日期) and batch codes.', 'L6123 14:32'],
-  ['When finished', 'Read the new rows back from the Sheet, then list each item and expiry date you added, and anything marked CHECK. If an edit failed, say so.', ''],
-];
-
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Stocktaker')
     .addItem('Set up', 'setup')
@@ -79,14 +57,6 @@ function setup() {
       '=IFERROR(QUERY(Stock!A2:J,"select A,D,E,F,I where J=\'In stock\' and E is not null order by E",0),"Nothing in stock")');
   }
 
-  if (!ss.getSheetByName('Instructions')) {
-    const guide = tab_(ss, 'Instructions', ['For AI assistants', 'What to do', 'Example']);
-    guide.getRange(2, 1, AI_INSTRUCTIONS.length, 3)
-      .setNumberFormat('@').setValues(AI_INSTRUCTIONS).setWrap(true).setVerticalAlignment('top');
-    guide.setColumnWidth(1, 160).setColumnWidth(2, 520).setColumnWidth(3, 260);
-  }
-
-  addPhotoHelp_(ss.getSheetByName('Instructions'));
   photoFolder_();
 
   // The blank tab every new Google Sheet starts with. Kept if anything is in it.
@@ -271,19 +241,6 @@ function readPhotos_(ids, fullId) {
   const thumbs = {};
   ids.slice(0, 20).forEach(id => { const file = open(id); thumbs[id] = file ? data(small(file)) : ''; });
   return { thumbs };
-}
-
-/** Adds the photo advice to an Instructions tab made by an earlier version. */
-function addPhotoHelp_(sheet) {
-  const cells = sheet.getRange(1, 1, sheet.getLastRow(), 2).getValues();
-  cells.forEach((row, i) => {
-    if (String(row[1]).includes('Leave columns K to N blank.')) {
-      sheet.getRange(i + 1, 2).setValue(row[1].replace('Leave columns K to N blank.', 'Leave columns K, M and N blank.'));
-    }
-  });
-  if (!cells.some(row => row[0] === PHOTO_HELP_[0])) {
-    sheet.getRange(sheet.getLastRow() + 1, 1, 1, 3).setValues([PHOTO_HELP_]);
-  }
 }
 
 // ---- helpers ----
