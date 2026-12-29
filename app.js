@@ -157,6 +157,19 @@ async function viewPhoto(photo) {
   img.getAttribute('src') ? note.replaceWith(img) : note.textContent = 'Can’t load this photo right now.';
 }
 
+const productOf = (i, barcode) => ({ barcode, item: i.item, original: i.original || '', size: i.size || '',
+  photo: isLocal(i.photo) ? '' : i.photo || '', location: i.location || 'Cupboard' });
+
+// Barcodes typed into the Sheet, for example by an AI, are remembered for the next scan.
+function learnBarcodes() {
+  for (const i of state.items) {
+    const code = cleanBarcode(i.barcode);
+    if (!code || state.products[code] || isSample(i)) continue;
+    putProduct(productOf(i, code));
+    again = true;
+  }
+}
+
 let syncing = false, again = false;
 async function sync() {
   if (!state.link) return renderStatus();
@@ -174,6 +187,7 @@ async function sync() {
     state.items = [...merged.values()];
     missing.clear();
     state.products = { ...Object.fromEntries(data.products.map(p => [p.barcode, p])), ...state.outProducts };
+    learnBarcodes();
     save(); render();
     if (Object.keys(state.pending).length) { await uploadPhotos(); render(); }
     state.sync = 'ok'; state.syncError = '';
@@ -356,6 +370,21 @@ panel.addEventListener('click', e => { if (e.target === panel) panel.close(); })
 const field = (label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
 const select = (name, list, value) => h('select', { name }, list.map(o => h('option', { value: o, selected: o === value }, o)));
 
+// For a barcode nobody knows: attach it to something already in the list.
+function linkTo(code) {
+  const list = state.items.filter(i => !i.barcode && !isSample(i)).sort((a, b) => a.item.localeCompare(b.item));
+  if (!list.length) return null;
+  const pick = h('select', { onchange: () => {
+    const i = state.items.find(x => x.id === pick.value);
+    if (!i) return;
+    putProduct(productOf(i, code));
+    putItem({ ...i, barcode: code });
+    panel.close();
+    toast(`Barcode saved for ${i.item}`);
+  } }, h('option', { value: '' }, 'Choose an item'), list.map(i => h('option', { value: i.id }, [i.item, i.original].filter(Boolean).join(' · '))));
+  return field('Already in your list? Link the barcode to it', pick);
+}
+
 function itemForm(item, { scanned = false, note = '', searchFor = '' } = {}) {
   const isNew = !item.id;
   const date = h('input', { type: 'date', name: 'expiry', value: item.expiry || '', min: '2020-01-01', max: '2099-12-31' });
@@ -410,6 +439,7 @@ function itemForm(item, { scanned = false, note = '', searchFor = '' } = {}) {
         item.barcode && h('p', { class: 'code' }, item.barcode))),
     note && h('p', { class: 'hint' }, note, ' ',
       searchFor && h('a', { href: `https://www.google.com/search?q=${searchFor}`, target: '_blank', rel: 'noopener noreferrer' }, 'Search the web for it')),
+    searchFor && linkTo(searchFor),
     item.dateText && h('p', { class: 'hint' }, `Label says: ${item.dateText}`),
     field('Expiry date', date),
     h('div', { class: 'quick', role: 'group', 'aria-label': 'Quick dates from today' },
