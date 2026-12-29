@@ -86,7 +86,7 @@ img.mini, img.thumb, img.photo { background: #fff; }
 .day b { font: 750 18px/1.1 var(--label); color: var(--ink); }
 
 .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 28px -16px 0; padding: 3px 16px; }
-.chips button { min-height: 44px; padding: 0 15px; border-radius: 8px; color: var(--soft); font-weight: 600; }
+.chips button { flex: none; white-space: nowrap; min-height: 44px; padding: 0 15px; border-radius: 8px; color: var(--soft); font-weight: 600; }
 .chips button[aria-pressed="true"] { background: var(--ink); color: var(--cold); }
 .none { padding: 32px 0; color: var(--soft); }
 .groups { display: grid; gap: 28px; margin-top: 20px; }

@@ -67,10 +67,16 @@ export function matches(item, query) {
   });
 }
 
+// Tidies a place name and reuses the spelling of one that already exists.
+export function placeName(raw, known = LOCATIONS) {
+  const name = String(raw || '').normalize('NFC').trim().replace(/\s+/g, ' ').slice(0, 30);
+  return known.find(k => k.toLowerCase() === name.toLowerCase()) || name;
+}
+
 const oneOf = (list, v, fallback) => list.find(x => x.toLowerCase() === String(v).toLowerCase()) || fallback;
 
 // Tab-separated rows in the column order the AI instructions ask for.
-export function parseRows(text) {
+export function parseRows(text, places = LOCATIONS) {
   const rows = [];
   for (const line of String(text).split(/\r?\n/)) {
     if (!line.includes('\t')) continue;
@@ -79,7 +85,7 @@ export function parseRows(text) {
     const item = c[0] || c[1];
     if (!item) continue;
     const dated = isDate(c[4]);
-    const location = oneOf(LOCATIONS, c[8], '');
+    const location = oneOf(places, c[8], '');
     rows.push({
       item, original: c[1] || '', size: c[2] || '',
       qty: Math.max(1, Math.round(Number(c[3])) || 1),

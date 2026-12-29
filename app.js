@@ -1,5 +1,5 @@
 import { LOCATIONS, DATE_TYPES, AI_PROMPT, isoOf, isDate, daysLeft, addDays, groupOf, cleanBarcode,
-  guessLocation, matches, parseRows } from './logic.js';
+  guessLocation, matches, parseRows, placeName } from './logic.js';
 
 const $ = id => document.getElementById(id);
 const today = () => isoOf(new Date());
@@ -186,7 +186,8 @@ async function sync() {
     const merged = new Map(data.items.map(i => [i.id, i]));
     for (const i of Object.values(state.outItems)) i.status === 'In stock' ? merged.set(i.id, i) : merged.delete(i.id);
     for (const [id, photo] of Object.entries(state.pending)) if (merged.has(id)) merged.get(id).photo = `local:${photo}`;
-    state.items = [...merged.values()];
+    state.items = [];
+    for (const i of merged.values()) state.items.push({ ...i, location: placeName(i.location, placesIn(state.items)) });
     missing.clear();
     state.products = { ...Object.fromEntries(data.products.map(p => [p.barcode, p])), ...state.outProducts };
     learnBarcodes();
@@ -271,7 +272,7 @@ function hero(first) {
     h('div', { class: 'heroWords' },
       h('p', {}, days < 0 ? 'Check first' : 'Eat first'),
       h('h2', {}, first.item),
-      h('p', { class: 'when' }, `${when} ${first.location ? `In the ${first.location.toLowerCase()}.` : ''}`),
+      h('p', { class: 'when' }, `${when} ${first.location ? LOCATIONS.includes(first.location) ? `In the ${first.location.toLowerCase()}.` : `Kept in: ${first.location}.` : ''}`),
       h('div', { class: 'heroActs' },
         h('button', { type: 'button', class: 'ink', onclick: () => finish(first, 'Used') }, 'Used it'),
         h('button', { type: 'button', class: 'line', onclick: () => finish(first, 'Binned') }, 'Binned it'))),
@@ -294,6 +295,13 @@ function shelf(items) {
     h('ol', { tabindex: '0', 'aria-label': 'Items by expiry day' }, days));
 }
 
+// The three standard places, then any others in use. A new place gets its own tab as soon as an item is in it.
+function placesIn(list) {
+  const extra = new Set(list.map(i => i.location).filter(l => l && !LOCATIONS.includes(l)));
+  return [...LOCATIONS, ...[...extra].sort((a, b) => a.localeCompare(b))];
+}
+const allPlaces = () => placesIn([...state.items, ...Object.values(state.products)]);
+
 const count = list => list.reduce((n, i) => n + (Number(i.qty) || 1), 0);
 
 function results(all) {
@@ -305,7 +313,7 @@ function results(all) {
   // In a shop with no signal, say how old the answer is.
   const stale = state.link && state.sync === 'error' && state.syncedAt &&
     `Last synced ${new Date(state.syncedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.`;
-  const places = [...LOCATIONS, ...new Set(found.map(i => i.location).filter(l => !LOCATIONS.includes(l)))];
+  const places = [...placesIn(found), ''];
   return [
     h('div', { class: 'answer', role: 'status' }, h('h2', {}, n ? `Yes, ${n} at home` : 'None at home'),
       stale && h('p', {}, stale)),
@@ -335,6 +343,7 @@ function render() {
       h('button', { type: 'button', class: 'line', onclick: addSamples }, 'Show sample items')));
     return;
   }
+  if (state.filter !== 'All' && !placesIn(all).includes(state.filter)) state.filter = 'All';
   const shown = all.filter(i => state.filter === 'All' || i.location === state.filter);
   const first = all.find(i => i.expiry);
   const chip = name => h('button', { type: 'button', 'aria-pressed': String(state.filter === name),
@@ -343,7 +352,7 @@ function render() {
     all.some(isSample) && h('p', { class: 'note' }, 'These are sample items. ',
       h('button', { type: 'button', onclick: () => { state.items = state.items.filter(i => !isSample(i)); save(); render(); } }, 'Clear them')),
     h('div', { class: 'lead' }, first && hero(first), shelf(all)),
-    h('div', { class: 'chips', role: 'group', 'aria-label': 'Filter by location' }, ['All', ...LOCATIONS].map(chip)),
+    h('div', { class: 'chips', role: 'group', 'aria-label': 'Filter by location' }, ['All', ...placesIn(all)].map(chip)),
     shown.length ? h('div', { class: 'groups' }, GROUPS.map(([key, title]) => {
       const list = shown.filter(i => groupOf(daysLeft(i.expiry)) === key);
       return list.length && h('section', { class: 'group' }, h('h2', {}, title, h('span', {}, String(list.length))), h('ul', {}, list.map(row)));
@@ -351,6 +360,8 @@ function render() {
   ].filter(Boolean));
   const ol = main.querySelector('.shelf ol');
   if (ol) ol.scrollLeft = strip;
+  const chips = main.querySelector('.chips'), on = chips.querySelector('[aria-pressed="true"]');
+  chips.scrollLeft = on.offsetLeft + on.offsetWidth - chips.clientWidth + 16; // keep the chosen tab in view
 }
 
 function renderStatus() {
@@ -426,6 +437,13 @@ function itemForm(item, { scanned = false, note = '', searchFor = '' } = {}) {
   const step = n => () => { qty.value = Math.max(1, (Number(qty.value) || 1) + n); };
   const problem = h('p', { class: 'problem', role: 'alert' });
 
+  const NEW = '+ New place';
+  const place = select('location', [...new Set([...allPlaces(), item.location].filter(Boolean)), NEW], item.location || 'Fridge');
+  const newPlace = h('input', { name: 'newPlace', autocomplete: 'off', maxlength: '30', placeholder: 'For example, Garage' });
+  const newField = field('Name of the new place', newPlace);
+  newField.hidden = true;
+  place.addEventListener('change', () => { newField.hidden = place.value !== NEW; if (!newField.hidden) newPlace.focus(); });
+
   let picked = null; // a new photo, shrunk and ready to save
   const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
     if (!file.files[0]) return;
@@ -445,11 +463,15 @@ function itemForm(item, { scanned = false, note = '', searchFor = '' } = {}) {
     const next = e.submitter?.value === 'next';
     const f = Object.fromEntries(new FormData(form));
     if (!f.item.trim()) { problem.textContent = 'Give the item a name.'; form.elements.namedItem('item').focus(); return; }
+    const where = f.location === NEW ? placeName(f.newPlace, allPlaces()) : f.location;
+    if (!where || ['all', NEW.toLowerCase()].includes(where.toLowerCase())) {
+      problem.textContent = where ? 'Choose a different name for the place.' : 'Name the new place.'; newPlace.focus(); return;
+    }
     if (!isDate(f.expiry)) { problem.textContent = 'Pick the expiry date.'; date.focus(); return; }
     const out = { original: '', size: '', dateText: '', barcode: '', photo: '', ...item,
       id: item.id || crypto.randomUUID(), item: f.item.trim(), original: f.original.trim(), size: f.size.trim(),
       qty: Math.max(1, Math.round(Number(f.qty)) || 1), expiry: f.expiry, dateType: f.dateType,
-      location: f.location, check: '', status: 'In stock' };
+      location: where, check: '', status: 'In stock' };
     if (picked) {
       const id = crypto.randomUUID();
       try { await putBlob(`local:${id}`, picked); }
@@ -481,7 +503,8 @@ function itemForm(item, { scanned = false, note = '', searchFor = '' } = {}) {
       quick.map(([t, n]) => h('button', { type: 'button', onclick: () => { date.value = addDays(today(), n); problem.textContent = ''; } }, t))),
     h('div', { class: 'pair' },
       field('Date type', select('dateType', DATE_TYPES, item.dateType || 'Best before')),
-      field('Keep in', select('location', LOCATIONS, item.location || 'Fridge'))),
+      field('Keep in', place)),
+    newField,
     h('div', { class: 'pair' },
       h('div', { class: 'field' }, h('span', { id: 'qtyLabel' }, 'Quantity'), h('div', { class: 'step', role: 'group', 'aria-labelledby': 'qtyLabel' },
         h('button', { type: 'button', 'aria-label': 'One fewer', onclick: step(-1) }, '−'), qty,
@@ -508,7 +531,7 @@ function pastePanel() {
   const box = h('textarea', { rows: '6', placeholder: 'Paste the AI’s reply here', 'aria-label': 'Rows from the AI' });
   const out = h('div', {});
   const read = () => {
-    const rows = parseRows(box.value);
+    const rows = parseRows(box.value, allPlaces());
     if (!rows.length) {
       out.replaceChildren(box.value.trim()
         ? h('p', { class: 'problem' }, 'No rows found. Use the copy button on the AI’s code block, so the tabs between columns are kept.') : '');
