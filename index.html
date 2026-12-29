@@ -19,6 +19,11 @@
   <h1>Stocktaker</h1>
   <button id="status" class="status" type="button"></button>
 </header>
+<form id="find" class="find" role="search" hidden>
+  <input id="query" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="80"
+    placeholder="Do we have…" aria-label="Search what you have at home">
+  <button id="clear" type="button" hidden>Clear</button>
+</form>
 <main id="main"></main>
 <nav class="dock" aria-label="Add items">
   <button type="button" id="byHand">By hand</button>

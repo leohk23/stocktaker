@@ -49,6 +49,24 @@ export function guessLocation(tags = []) {
   return 'Cupboard';
 }
 
+// Ignores case, accents, full-width letters, and hiragana versus katakana.
+export const plain = s => String(s || '').normalize('NFKC').normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC')
+  .toLowerCase().replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+
+// Every word must appear somewhere; plurals match singulars.
+export function matches(item, query) {
+  const text = plain([item.item, item.original, item.size, item.location, item.barcode].join(' '));
+  return plain(query).split(/\s+/).filter(Boolean).every(word => {
+    const forms = [word];
+    if (/^[a-z]{4,}$/.test(word)) {
+      if (word.endsWith('ies')) forms.push(word.slice(0, -3) + 'y');
+      if (word.endsWith('es')) forms.push(word.slice(0, -2));
+      if (word.endsWith('s') && !word.endsWith('ss')) forms.push(word.slice(0, -1));
+    }
+    return forms.some(f => text.includes(f));
+  });
+}
+
 const oneOf = (list, v, fallback) => list.find(x => x.toLowerCase() === String(v).toLowerCase()) || fallback;
 
 // Tab-separated rows in the column order the AI instructions ask for.

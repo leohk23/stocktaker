@@ -1,5 +1,5 @@
 import { LOCATIONS, DATE_TYPES, AI_PROMPT, isoOf, isDate, daysLeft, addDays, groupOf, cleanBarcode,
-  guessLocation, parseRows } from './logic.js';
+  guessLocation, matches, parseRows } from './logic.js';
 
 const $ = id => document.getElementById(id);
 const today = () => isoOf(new Date());
@@ -27,12 +27,14 @@ const state = {
   outProducts: load('outProducts', {}),
   link: load('link', null),             // { url, key }
   pending: load('pending', {}),         // photos not yet uploaded: item ID -> photo ID
+  syncedAt: load('syncedAt', ''),
   filter: 'All',
+  query: '',
   sync: 'idle',
   syncError: '',
 };
 function save() {
-  for (const k of ['items', 'products', 'outItems', 'outProducts', 'link', 'pending']) {
+  for (const k of ['items', 'products', 'outItems', 'outProducts', 'link', 'pending', 'syncedAt']) {
     localStorage.setItem(k, JSON.stringify(state[k]));
   }
 }
@@ -188,6 +190,7 @@ async function sync() {
     missing.clear();
     state.products = { ...Object.fromEntries(data.products.map(p => [p.barcode, p])), ...state.outProducts };
     learnBarcodes();
+    state.syncedAt = new Date().toISOString();
     save(); render();
     if (Object.keys(state.pending).length) { await uploadPhotos(); render(); }
     state.sync = 'ok'; state.syncError = '';
@@ -291,11 +294,40 @@ function shelf(items) {
     h('ol', { tabindex: '0', 'aria-label': 'Items by expiry day' }, days));
 }
 
+const count = list => list.reduce((n, i) => n + (Number(i.qty) || 1), 0);
+
+function results(all) {
+  const q = state.query;
+  const found = all.filter(i => matches(i, q));
+  const codes = new Set(all.map(i => cleanBarcode(i.barcode)).filter(Boolean));
+  const gone = Object.values(state.products).filter(p => !codes.has(p.barcode) && matches({ ...p, location: '' }, q));
+  const n = count(found);
+  // In a shop with no signal, say how old the answer is.
+  const stale = state.link && state.sync === 'error' && state.syncedAt &&
+    `Last synced ${new Date(state.syncedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.`;
+  const places = [...LOCATIONS, ...new Set(found.map(i => i.location).filter(l => !LOCATIONS.includes(l)))];
+  return [
+    h('div', { class: 'answer', role: 'status' }, h('h2', {}, n ? `Yes, ${n} at home` : 'None at home'),
+      stale && h('p', {}, stale)),
+    h('div', { class: 'groups' },
+      places.map(place => {
+        const list = found.filter(i => i.location === place);
+        return list.length ? h('section', { class: 'group' }, h('h2', {}, place || 'No location', h('span', {}, String(count(list)))), h('ul', {}, list.map(row))) : null;
+      }),
+      gone.length > 0 && h('section', { class: 'group' }, h('h2', {}, 'Had before, none left'),
+        h('ul', {}, gone.slice(0, 20).map(p => h('li', { class: 'row past' }, thumb(p),
+          h('span', { class: 'words' }, h('strong', {}, p.item), p.original && p.original !== p.item && h('span', { class: 'orig' }, p.original),
+            h('span', { class: 'meta' }, p.size || ''))))))),
+  ];
+}
+
 function render() {
   const main = $('main');
   const strip = main.querySelector('.shelf ol')?.scrollLeft || 0;
   const all = [...state.items].sort((a, b) => (a.expiry || '0').localeCompare(b.expiry || '0') || a.item.localeCompare(b.item));
   renderStatus();
+  $('find').hidden = !all.length && !Object.keys(state.products).length;
+  if (state.query && !$('find').hidden) { main.replaceChildren(...results(all)); return; }
   if (!all.length) {
     main.replaceChildren(h('section', { class: 'empty' },
       h('h2', {}, 'Nothing on the shelf yet'),
@@ -388,6 +420,7 @@ function linkTo(code) {
 function itemForm(item, { scanned = false, note = '', searchFor = '' } = {}) {
   const isNew = !item.id;
   const date = h('input', { type: 'date', name: 'expiry', value: item.expiry || '', min: '2020-01-01', max: '2099-12-31' });
+  const have = scanned && item.barcode ? state.items.filter(i => cleanBarcode(i.barcode) === item.barcode) : [];
   const quick = [['+3 days', 3], ['+1 week', 7], ['+1 month', 30], ['+6 months', 182], ['+1 year', 365]];
   const qty = h('input', { type: 'number', name: 'qty', min: '1', max: '999', inputmode: 'numeric', value: item.qty || 1 });
   const step = n => () => { qty.value = Math.max(1, (Number(qty.value) || 1) + n); };
@@ -437,6 +470,8 @@ function itemForm(item, { scanned = false, note = '', searchFor = '' } = {}) {
     h('div', { class: 'who' }, h('div', { class: 'pic' }, frame, pick, file),
       h('div', {}, field('Name', h('input', { name: 'item', value: item.item || '', autocomplete: 'off', maxlength: '200' })),
         item.barcode && h('p', { class: 'code' }, item.barcode))),
+    have.length > 0 && h('div', { class: 'have' }, h('strong', {}, `You already have ${count(have)} at home`),
+      have.map(i => h('span', {}, [i.location, i.expiry && `${i.dateType === 'Unknown' || !i.dateType ? 'date' : i.dateType.toLowerCase()} ${niceDate(i.expiry)}`].filter(Boolean).join(', ')))),
     note && h('p', { class: 'hint' }, note, ' ',
       searchFor && h('a', { href: `https://www.google.com/search?q=${searchFor}`, target: '_blank', rel: 'noopener noreferrer' }, 'Search the web for it')),
     searchFor && linkTo(searchFor),
@@ -702,6 +737,11 @@ async function lookup(code) {
 
 // ---------- start ----------
 $('scan').addEventListener('click', () => openScanner());
+const search = text => { state.query = text.trim(); $('clear').hidden = !text; render(); };
+$('query').addEventListener('input', e => { search(e.target.value); scrollTo(0, 0); });
+$('query').addEventListener('keydown', e => { if (e.key === 'Escape') { e.target.value = ''; search(''); } });
+$('find').addEventListener('submit', e => { e.preventDefault(); $('query').blur(); });
+$('clear').addEventListener('click', () => { $('query').value = ''; search(''); $('query').focus(); });
 $('byHand').addEventListener('click', () => itemForm({}));
 $('paste').addEventListener('click', pastePanel);
 $('status').addEventListener('click', settingsPanel);

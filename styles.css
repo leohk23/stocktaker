@@ -215,3 +215,12 @@ input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--leaf); }
   .guide td:last-child { color: var(--soft); }
   .guide td:last-child:not(:empty)::before { content: "Example: "; }
 }
+
+.find { position: sticky; z-index: 1; top: env(safe-area-inset-top); max-width: 1120px; margin: 0 auto; padding: 4px 16px 14px; background: var(--cold); }
+.find input:not([type="checkbox"]) { min-height: 52px; padding: 8px 84px 8px 16px; font-size: 18px; background: var(--panel); border-color: var(--soft); }
+.find button { position: absolute; right: 22px; top: 4px; min-height: 52px; padding: 0 12px; font-weight: 650; }
+.answer { padding: 14px 0 4px; }
+.answer h2 { font: 850 clamp(30px, 9vw, 46px)/1 var(--label); font-stretch: 88%; }
+.answer p { margin-top: 8px; color: var(--soft); }
+.past { gap: 12px; padding: 10px 0; }
+.have { display: grid; margin-top: 14px; padding: 12px 14px; border-radius: 8px; background: var(--yellow); color: var(--onYellow); }
