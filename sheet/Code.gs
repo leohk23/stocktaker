@@ -45,6 +45,7 @@ function setup() {
   const rule = (formula, colour) => SpreadsheetApp.newConditionalFormatRule()
     .whenFormulaSatisfied(formula).setBackground(colour).setRanges(area).build();
   stock.setConditionalFormatRules([
+    rule('=AND($J2="In stock",$E2<>"",$E2<TODAY(),$F2="Best before")', '#FBE3C0'),
     rule('=AND($J2="In stock",$E2<>"",$E2<TODAY())', '#F9C6CC'),
     rule('=AND($J2="In stock",$E2<>"",$E2<=TODAY()+3)', '#FFF1A6'),
     rule('=AND($J2<>"",$J2<>"In stock")', '#E3E8EA'),
@@ -154,11 +155,17 @@ function dailyReminder() {
     .sort((a, b) => a.expiry < b.expiry ? -1 : 1);
   if (!due.length) return;
 
-  const line = r => `- ${r.item} (${r.expiry < today ? 'expired ' : ''}${r.expiry}, ${r.location || 'no location'})`;
+  const line = r => `- ${r.item} (${r.dateType === 'Use by' || r.dateType === 'Best before' ? r.dateType.toLowerCase() : 'date'} ${r.expiry}, ${r.location || 'no location'})`;
+  const past = r => r.expiry < today, best = r => r.dateType === 'Best before';
+  const sections = [
+    ['Past use by or unknown date. Don’t eat past a use by date unless it was frozen in time', due.filter(r => past(r) && !best(r))],
+    ['Coming up', due.filter(r => !past(r))],
+    ['Past best before. Usually still safe, but may not be at its best', due.filter(r => past(r) && best(r))],
+  ].filter(([, list]) => list.length).map(([title, list]) => `${title}:\n${list.map(line).join('\n')}`);
   MailApp.sendEmail({
     to: REMINDER_EMAILS || Session.getEffectiveUser().getEmail(),
-    subject: `Eat first: ${due.length} ${due.length === 1 ? 'item' : 'items'} to use up`,
-    body: `${due.map(line).join('\n')}\n\n${ss.getUrl()}`,
+    subject: `Stocktaker: ${due.length} ${due.length === 1 ? 'item' : 'items'} to check or use up`,
+    body: `${sections.join('\n\n')}\n\n${ss.getUrl()}`,
   });
 }
 

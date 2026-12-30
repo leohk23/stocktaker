@@ -35,6 +35,16 @@ Phone cameras only work on `https://` pages, so the app needs a web host. Any st
 3. Add the app to the home screen: **Share > Add to Home Screen** on iPhone, or **Install app** in Chrome on Android.
 4. On iPhone, the home screen app starts unconnected. Tap **Connect Sheet** there and paste the invite link.
 
+## Use by and Best before
+
+Pick the date type printed on the label when you add an item.
+
+- **Use by** is about safety. Past it, the item turns red and the app says not to eat it. Food in the freezer says to check that it was frozen in time.
+- **Best before** is about quality. Past it, the item moves to **Past best before** with a yellow outline.
+- **Unknown** is treated with the same care as Use by.
+
+The Sheet's row colours and the reminder email follow the same rules.
+
 ## Photos
 
 Tap an item, then **Add photo**. The app shrinks the photo and stores it in a private **Stocktaker photos** folder in your Google Drive. The Sheet's Photo column holds a link to it.

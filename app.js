@@ -1,4 +1,4 @@
-import { LOCATIONS, DATE_TYPES, AI_PROMPT, isoOf, isDate, daysLeft, addDays, groupOf, cleanBarcode,
+import { LOCATIONS, DATE_TYPES, AI_PROMPT, isoOf, isDate, daysLeft, addDays, groupOf, mostUrgent, cleanBarcode,
   guessLocation, matches, parseRows, placeName } from './logic.js';
 
 const $ = id => document.getElementById(id);
@@ -209,10 +209,11 @@ async function sync() {
 
 // ---------- home ----------
 const GROUPS = [
-  ['nodate', 'Needs a date'], ['over', 'Past its date'], ['soon', 'Next 3 days'], ['week', 'This week'], ['later', 'Later'], ['undated', 'No date'],
+  ['nodate', 'Needs a date'], ['over', 'Past its date'], ['soon', 'Next 3 days'], ['stale', 'Past best before'], ['week', 'This week'], ['later', 'Later'], ['undated', 'No date'],
 ];
 // Left undated on purpose, or still waiting for someone to read the label?
-const groupFor = i => !i.expiry && !i.check ? 'undated' : groupOf(daysLeft(i.expiry));
+const groupFor = i => !i.expiry && !i.check ? 'undated' : groupOf(daysLeft(i.expiry), i.dateType);
+const typeOf = i => i.dateType === 'Unknown' || !i.dateType ? 'Date' : i.dateType;
 const niceDate = iso => new Date(iso + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 function dayTag(days, cls) {
@@ -238,9 +239,10 @@ function thumb(i, cls = 'thumb') {
   img.addEventListener('error', () => img.replaceWith(letter()));
   return img;
 }
-function sticker(days, cls = '') {
-  const [n, label] = dayTag(days, cls);
-  return h('span', { class: `sticker ${cls === 'undated' ? '' : groupOf(days)} ${cls}` }, h('b', {}, n), h('small', {}, label));
+function sticker(i, cls = '') {
+  const days = daysLeft(i.expiry), group = groupFor(i);
+  const [n, label] = dayTag(days, group);
+  return h('span', { class: `sticker ${group} ${cls}` }, h('b', {}, n), h('small', {}, label));
 }
 
 function finish(item, status) {
@@ -252,16 +254,15 @@ function finish(item, status) {
 }
 
 function row(i) {
-  const days = daysLeft(i.expiry);
-  const meta = [i.expiry && `${i.dateType === 'Unknown' || !i.dateType ? 'Date' : i.dateType} ${niceDate(i.expiry)}`,
-    Number(i.qty) > 1 && `×${i.qty}`, i.location].filter(Boolean).join(' · ');
+  const rest = [Number(i.qty) > 1 && `×${i.qty}`, i.location].filter(Boolean).join(' · ');
+  const date = i.expiry && h('span', { class: i.dateType === 'Use by' ? 'useBy' : '' }, `${typeOf(i)} ${niceDate(i.expiry)}`);
   return h('li', { class: 'row' },
     h('button', { class: 'open', type: 'button', onclick: () => itemForm(i) },
-      sticker(days, days === null ? groupFor(i) : ''), thumb(i),
+      sticker(i), thumb(i),
       h('span', { class: 'words' },
         h('strong', {}, i.item),
         i.original && i.original !== i.item && h('span', { class: 'orig' }, i.original),
-        h('span', { class: 'meta' }, meta),
+        h('span', { class: 'meta' }, date, date && rest && ' · ', rest),
         i.check && h('span', { class: 'flag' }, 'Check this date'))),
     h('button', { class: 'done', type: 'button', 'aria-label': `Used ${i.item}`, title: 'Used', onclick: () => finish(i, 'Used') },
       h('span', { 'aria-hidden': 'true' }, '✓')));
@@ -269,16 +270,23 @@ function row(i) {
 
 function hero(first) {
   const days = daysLeft(first.expiry);
-  const when = days < 0 ? 'Past its date. Check it before eating.' : days === 0 ? 'Last day is today.' : `Good until ${niceDate(first.expiry)}.`;
-  return h('section', { class: `hero ${groupOf(days)}` },
+  const group = groupFor(first), date = niceDate(first.expiry);
+  // Food frozen before its use by date is still safe, and only the person knows when it was frozen.
+  const unsafe = group === 'over' && first.dateType === 'Use by' && first.location !== 'Freezer';
+  const [title, when] = unsafe ? ['Don’t eat', `Its use by date was ${date}.`]
+    : group === 'over' && first.dateType === 'Use by' ? ['Check first', `Its use by date was ${date}. Only eat it if it was frozen by then.`]
+    : group === 'over' ? ['Check first', 'Past its date. Look for “use by” on the label. If it says that, don’t eat it.']
+    : group === 'stale' ? ['Eat soon', `Best before ${date}. Usually still safe, but may not be at its best.`]
+    : ['Eat first', `${typeOf(first) === 'Date' ? 'Good until' : first.dateType} ${days === 0 ? 'today' : date}.`];
+  return h('section', { class: `hero ${group}` },
     h('div', { class: 'heroWords' },
-      h('p', {}, days < 0 ? 'Check first' : 'Eat first'),
+      h('p', {}, title),
       h('h2', {}, first.item),
       h('p', { class: 'when' }, `${when} ${first.location ? LOCATIONS.includes(first.location) ? `In the ${first.location.toLowerCase()}.` : `Kept in: ${first.location}.` : ''}`),
       h('div', { class: 'heroActs' },
-        h('button', { type: 'button', class: 'ink', onclick: () => finish(first, 'Used') }, 'Used it'),
-        h('button', { type: 'button', class: 'line', onclick: () => finish(first, 'Binned') }, 'Binned it'))),
-    sticker(days, 'big'));
+        h('button', { type: 'button', class: unsafe ? 'line' : 'ink', onclick: () => finish(first, 'Used') }, 'Used it'),
+        h('button', { type: 'button', class: unsafe ? 'ink' : 'line', onclick: () => finish(first, 'Binned') }, 'Binned it'))),
+    sticker(first, 'big'));
 }
 
 function shelf(items) {
@@ -348,7 +356,7 @@ function render() {
   }
   if (state.filter !== 'All' && !placesIn(all).includes(state.filter)) state.filter = 'All';
   const shown = all.filter(i => state.filter === 'All' || i.location === state.filter);
-  const first = all.find(i => i.expiry);
+  const first = mostUrgent(all);
   const chip = name => h('button', { type: 'button', 'aria-pressed': String(state.filter === name),
     onclick: () => { state.filter = name; render(); } }, name);
   main.replaceChildren(...[
@@ -389,7 +397,8 @@ function addSamples() {
     S(5, 'Greek yogurt', '', '500 g', -1, 'Use by', 'Fridge'),
     S(6, 'Prawn dumplings', '蝦餃', '12 pcs', 11, 'Best before', 'Freezer'),
     S(7, 'Nutella', '', '400 g', 170, 'Best before', 'Cupboard', 1, off + '301/762/042/2003/front_en.879.200.jpg'),
-    S(8, 'Beanz in a rich tomato sauce', '', '415 g', 410, 'Best before', 'Cupboard', 4, off + '500/015/702/4671/front_en.459.200.jpg'));
+    S(8, 'Beanz in a rich tomato sauce', '', '415 g', 410, 'Best before', 'Cupboard', 4, off + '500/015/702/4671/front_en.459.200.jpg'),
+    S(9, 'Rice crackers', 'せんべい', '120 g', -12, 'Best before', 'Cupboard'));
   save(); render();
 }
 
@@ -499,7 +508,7 @@ function itemForm(item, { scanned = false, note = '', searchFor = '' } = {}) {
       h('div', {}, field('Name', h('input', { name: 'item', value: item.item || '', autocomplete: 'off', maxlength: '200' })),
         item.barcode && h('p', { class: 'code' }, item.barcode))),
     have.length > 0 && h('div', { class: 'have' }, h('strong', {}, `You already have ${count(have)} at home`),
-      have.map(i => h('span', {}, [i.location, i.expiry && `${i.dateType === 'Unknown' || !i.dateType ? 'date' : i.dateType.toLowerCase()} ${niceDate(i.expiry)}`].filter(Boolean).join(', ')))),
+      have.map(i => h('span', {}, [i.location, i.expiry && `${typeOf(i).toLowerCase()} ${niceDate(i.expiry)}`].filter(Boolean).join(', ')))),
     note && h('p', { class: 'hint' }, note, ' ',
       searchFor && h('a', { href: `https://www.google.com/search?q=${searchFor}`, target: '_blank', rel: 'noopener noreferrer' }, 'Search the web for it')),
     searchFor && linkTo(searchFor),
@@ -507,10 +516,12 @@ function itemForm(item, { scanned = false, note = '', searchFor = '' } = {}) {
     field('Expiry date (optional)', date),
     h('div', { class: 'quick', role: 'group', 'aria-label': 'Quick dates from today' },
       quick.map(([t, n]) => h('button', { type: 'button', onclick: () => { date.value = addDays(today(), n); if (item.check) unsure.checked = false; problem.textContent = ''; } }, t))),
+    h('fieldset', { class: 'types' }, h('legend', {}, 'Date type'),
+      h('div', {}, DATE_TYPES.map(t => h('label', {},
+        h('input', { type: 'radio', name: 'dateType', value: t, checked: t === (DATE_TYPES.includes(item.dateType) ? item.dateType : 'Unknown') }), h('span', {}, t)))),
+      h('p', { class: 'hint' }, 'Use by is about safety. Best before is about quality.')),
     h('label', { class: 'tick' }, unsure, 'I’m not sure about the date'),
-    h('div', { class: 'pair' },
-      field('Date type', select('dateType', DATE_TYPES, item.dateType || 'Best before')),
-      field('Keep in', place)),
+    field('Keep in', place),
     newField,
     h('div', { class: 'pair' },
       h('div', { class: 'field' }, h('span', { id: 'qtyLabel' }, 'Quantity'), h('div', { class: 'step', role: 'group', 'aria-labelledby': 'qtyLabel' },
@@ -549,7 +560,7 @@ function pastePanel() {
       const on = h('input', { type: 'checkbox', checked: true, 'aria-label': `Add ${r.item}` });
       const date = h('input', { type: 'date', value: r.expiry, 'aria-label': `Expiry date for ${r.item}` });
       return { r, on, date, el: h('li', { class: r.check ? 'warn' : '' }, on,
-        h('div', {}, h('strong', {}, r.item), h('span', { class: 'meta' }, [r.dateText && `Label: ${r.dateText}`, r.location, `×${r.qty}`].filter(Boolean).join(' · ')),
+        h('div', {}, h('strong', {}, r.item), h('span', { class: 'meta' }, [r.expiry && r.dateType !== 'Unknown' && r.dateType, r.dateText && `Label: ${r.dateText}`, r.location, `×${r.qty}`].filter(Boolean).join(' · ')),
           r.check && h('span', { class: 'flag' }, r.expiry ? 'The AI was unsure. Check the date.' : 'No date found. Add one.')), date) };
     });
     out.replaceChildren(h('ul', { class: 'review' }, lines.map(l => l.el)),

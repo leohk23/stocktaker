@@ -22,9 +22,10 @@ export function addDays(iso, n) {
   return isoOf(new Date(+iso.slice(0, 4), iso.slice(5, 7) - 1, +iso.slice(8, 10) + n));
 }
 
-export function groupOf(days) {
+// Use by is about safety, Best before only about quality. An unknown type is treated as Use by, to be careful.
+export function groupOf(days, dateType) {
   if (days === null) return 'nodate';
-  if (days < 0) return 'over';
+  if (days < 0) return dateType === 'Best before' ? 'stale' : 'over';
   if (days <= 3) return 'soon';
   if (days <= 7) return 'week';
   return 'later';
@@ -97,6 +98,14 @@ export function parseRows(text, places = LOCATIONS) {
     });
   }
   return rows;
+}
+
+// What to deal with first: unsafe, then due soon, then past best before. On the same day, Use by goes first.
+const URGENCY = ['over', 'soon', 'stale', 'week', 'later'];
+export function mostUrgent(items, today) {
+  const rank = i => URGENCY.indexOf(groupOf(daysLeft(i.expiry, today), i.dateType));
+  return items.filter(i => isDate(i.expiry)).sort((a, b) => rank(a) - rank(b) || a.expiry.localeCompare(b.expiry) ||
+    (b.dateType === 'Use by') - (a.dateType === 'Use by'))[0];
 }
 
 export const AI_PROMPT = `Extract grocery items from my photos. Reply with only a code block of tab-separated rows, with no header, in this column order:
