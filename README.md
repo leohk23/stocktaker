@@ -1,6 +1,6 @@
 # Stocktaker
 
-Tracks what's in your kitchen and what to eat first. The app is a web page you add to your phone's home screen. Your own Google Sheet stores the data.
+Tracks where things are kept at home and when food expires. It's meant for things you store for a long time, such as Chinese herbs, not weekly groceries. The app is a web page you add to your phone's home screen. Your own Google Sheet stores the data.
 
 ## Try it on this computer
 
@@ -35,6 +35,12 @@ Phone cameras only work on `https://` pages, so the app needs a web host. Any st
 3. Add the app to the home screen: **Share > Add to Home Screen** on iPhone, or **Install app** in Chrome on Android.
 4. On iPhone, the home screen app starts unconnected. Tap **Connect Sheet** there and paste the invite link.
 
+## Finding things
+
+The home screen opens with your places. Tap one to see what's in it. You can narrow the list by expiry (**Past date**, **Next 30 days**, **Next 6 months**, **No date**) and by category, and combine all three.
+
+Choose **+ New place** or **+ New category** when you add an item to make your own.
+
 ## Use by and Best before
 
 Pick the date type printed on the label when you add an item.
@@ -59,6 +65,8 @@ The script needs access to Google Drive for this, so only give Sheet edit access
 2. Reload the Sheet and choose **Stocktaker > Set up**. Google asks for the new permissions.
 3. Choose **Deploy > Manage deployments > Edit > New version > Deploy**. The link stays the same.
 
+Categories need the current script. Until it's updated, each phone keeps the categories chosen on it, then sends them to the Sheet.
+
 ## Adding items with AI
 
 ChatGPT, Muse or another assistant with a browser can add items in the app. Choose **With AI > Copy prompt** and save the prompt in the assistant. It follows [instructions.html](instructions.html).
@@ -70,6 +78,7 @@ Several assistants and people can add items at the same time.
 ## Working in the Sheet directly
 
 - You can edit rows or paste the AI's rows into the `Stock` tab, starting in column A. The app picks them up at the next sync.
+- You can fill in the `Category` column for many rows at once.
 - Leave the `ID` and `Updated` columns alone.
 - Don't rename the tabs or reorder the columns.
 

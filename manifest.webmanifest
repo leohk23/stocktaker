@@ -1,7 +1,7 @@
 {
   "name": "Stocktaker",
   "short_name": "Stocktaker",
-  "description": "What to eat first, shared with your household.",
+  "description": "Where things are kept at home and when they expire, shared with your household.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

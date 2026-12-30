@@ -36,7 +36,6 @@ button { cursor: pointer; background: none; border: 0; padding: 0; touch-action:
 .status.error::before { background: var(--red); }
 
 main { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
-.lead { display: grid; gap: 24px; }
 .note { font-size: 14px; color: var(--soft); padding-bottom: 12px; }
 .note button { text-decoration: underline; text-underline-offset: 3px; color: var(--ink); min-height: 32px; }
 
@@ -49,19 +48,19 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
 .sticker.over { background: var(--red); color: #fff; }
 .sticker.stale { background: var(--panel); box-shadow: inset 0 0 0 3px var(--yellow); }
 
-.hero { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 216px;
-  padding: 22px 18px 22px 20px; border-radius: 10px; background: var(--panel); overflow: hidden; }
+.hero { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 20px;
+  padding: 16px 16px 16px 18px; border-radius: 10px; background: var(--panel); overflow: hidden; }
 .hero.soon { background: var(--yellow); color: var(--onYellow); }
 .hero.over { background: var(--red); color: #fff; }
 .hero.stale { box-shadow: inset 0 0 0 4px var(--yellow); }
 .heroWords { min-width: 0; flex: 1; }
 .heroWords > p:first-child { font-weight: 600; }
-.hero h2 { font: 850 clamp(28px, 8.4vw, 46px)/1 var(--label); font-stretch: 88%; margin: 6px 0 8px; overflow-wrap: anywhere; text-wrap: balance; }
+.hero h2 { font: 850 26px/1.05 var(--label); font-stretch: 88%; margin: 4px 0 6px; overflow-wrap: anywhere; text-wrap: balance; }
 .hero .when { font-size: 15px; max-width: 30ch; }
-.heroActs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-.sticker.big { width: 112px; height: 112px; border-radius: 50%; transform: rotate(8deg); animation: slap .38s cubic-bezier(.2, 1.4, .4, 1) both; }
-.sticker.big b { font-size: 58px; font-stretch: 70%; }
-.sticker.big small { font-size: 14px; font-weight: 600; }
+.heroActs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.sticker.big { width: 84px; height: 84px; border-radius: 50%; transform: rotate(8deg); animation: slap .38s cubic-bezier(.2, 1.4, .4, 1) both; }
+.sticker.big b { font-size: 40px; font-stretch: 70%; }
+.sticker.big small { font-size: 12px; font-weight: 600; }
 .hero.soon .sticker.big { background: var(--red); color: #fff; }
 .hero.over .sticker.big { background: #fff; color: #B00020; }
 @keyframes slap { from { transform: rotate(-14deg) scale(1.5); opacity: 0; } }
@@ -73,22 +72,23 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
 .hero.over .ink { background: #fff; color: #8F001A; }
 .wide { width: 100%; }
 
-.shelf { min-width: 0; }
-.shelf h2, .group h2 { font: 750 17px/1.2 var(--label); }
-.shelf ol { display: grid; align-items: stretch; grid-template-columns: repeat(14, minmax(48px, 1fr)); overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 4px 16px 0; }
-.shelf ol::-webkit-scrollbar { display: none; }
-.stack { min-height: 64px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px;
-  border-bottom: 5px solid var(--ink); }
-.stack button { display: block; }
-.mini { display: grid; place-items: center; width: 42px; height: 42px; object-fit: contain; border-radius: 5px; background: var(--panel); }
-img.mini, img.thumb, img.photo { background: #fff; }
-.mini.letter, .thumb.letter, .photo.letter { font: 750 19px/1 var(--label); }
-.more { font-size: 12px; font-weight: 600; }
-.day { display: grid; justify-items: center; padding-top: 7px; font-size: 12px; color: var(--soft); }
-.day b { font: 750 18px/1.1 var(--label); color: var(--ink); }
-
-.chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 28px -16px 0; padding: 3px 16px; }
-.chips button { flex: none; white-space: nowrap; min-height: 44px; padding: 0 15px; border-radius: 8px; color: var(--soft); font-weight: 600; }
+.where h2, .group h2 { font: 750 17px/1.2 var(--label); }
+img.thumb, img.photo { background: #fff; }
+.thumb.letter, .photo.letter { font: 750 19px/1 var(--label); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.where h2 { margin-bottom: 10px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.tile { display: grid; align-content: start; min-height: 84px; padding: 12px 14px; border-radius: 10px; background: var(--panel); text-align: left; }
+.tile strong { font: 750 18px/1.2 var(--label); overflow-wrap: anywhere; margin-bottom: 4px; }
+.tile span { font-size: 14px; color: var(--soft); }
+.tile[aria-pressed="true"] { background: var(--ink); color: var(--cold); }
+.tile[aria-pressed="true"] span { color: inherit; }
+.filter { margin-top: 18px; }
+.filter h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.chips button span { margin-left: 7px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.shown { margin-top: 16px; font-size: 15px; }
+.shown button { min-height: 44px; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+.chips button { flex: none; white-space: nowrap; min-height: 44px; padding: 0 15px; border-radius: 8px; background: var(--calm); font-weight: 600; }
 .chips button[aria-pressed="true"] { background: var(--ink); color: var(--cold); }
 .none { padding: 32px 0; color: var(--soft); }
 .groups { display: grid; gap: 28px; margin-top: 20px; }
@@ -193,18 +193,11 @@ input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--leaf); }
 .scanFoot .ink { background: var(--yellow); color: var(--onYellow); }
 
 @media (min-width: 860px) {
-  .lead { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 36px; align-items: end; }
-  .shelf ol { margin: 0; padding: 4px 0 0; }
-  .hero { min-height: 250px; }
-  .hero h2 { font-size: 40px; }
   .groups { grid-template-columns: 1fr 1fr; gap: 32px 36px; align-items: start; }
-  .chips { margin-inline: 0; padding-inline: 0; }
   #panel { margin: auto; border-radius: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::backdrop { animation: none !important; } }
-.shelf li { display: grid; grid-template-rows: 1fr auto; }
-.shelf .stack { padding-top: 10px; }
-.mini.letter, .thumb.letter { background: var(--calm); }
+.thumb.letter { background: var(--calm); }
 .heroActs .ink, .heroActs .line { padding: 0 14px; }
 #panel h3 { font: 750 17px/1.2 var(--label); margin: 22px 0 0; }
 #panel h3:first-of-type { margin-top: 4px; }

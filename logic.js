@@ -1,5 +1,6 @@
 // Pure rules, no DOM: dates, barcodes and reading pasted AI rows.
 export const LOCATIONS = ['Fridge', 'Freezer', 'Cupboard'];
+export const CATEGORIES = ['Chinese herbs', 'Dried food', 'Tins and sauces', 'Drinks', 'Medicine', 'Household'];
 export const DATE_TYPES = ['Use by', 'Best before', 'Unknown'];
 
 export const isoOf = d =>
@@ -56,7 +57,7 @@ export const plain = s => String(s || '').normalize('NFKC').normalize('NFD').rep
 
 // Every word must appear somewhere; plurals match singulars.
 export function matches(item, query) {
-  const text = plain([item.item, item.original, item.size, item.location, item.barcode].join(' '));
+  const text = plain([item.item, item.original, item.size, item.location, item.category, item.barcode].join(' '));
   return plain(query).split(/\s+/).filter(Boolean).every(word => {
     const forms = [word];
     if (/^[a-z]{4,}$/.test(word)) {
@@ -68,7 +69,7 @@ export function matches(item, query) {
   });
 }
 
-// Tidies a place name and reuses the spelling of one that already exists.
+// Tidies a place or category name and reuses the spelling of one that already exists.
 export function placeName(raw, known = LOCATIONS) {
   const name = String(raw || '').normalize('NFC').trim().replace(/\s+/g, ' ').slice(0, 30);
   return known.find(k => k.toLowerCase() === name.toLowerCase()) || name;
@@ -98,6 +99,14 @@ export function parseRows(text, places = LOCATIONS) {
     });
   }
   return rows;
+}
+
+// Expiry filters. These things keep for months, so "soon" is measured in months too.
+export const DUE = [['past', 'Past date'], ['month', 'Next 30 days'], ['half', 'Next 6 months'], ['none', 'No date']];
+export function inDue(item, due, today) {
+  const days = daysLeft(item.expiry, today);
+  if (days === null) return due === 'none';
+  return due === 'past' ? days < 0 : due === 'month' ? days >= 0 && days <= 30 : due === 'half' ? days >= 0 && days <= 182 : false;
 }
 
 // What to deal with first: unsafe, then due soon, then past best before. On the same day, Use by goes first.

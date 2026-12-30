@@ -1,4 +1,4 @@
-import { LOCATIONS, DATE_TYPES, AI_PROMPT, isoOf, isDate, daysLeft, addDays, groupOf, mostUrgent, cleanBarcode,
+import { LOCATIONS, CATEGORIES, DATE_TYPES, DUE, AI_PROMPT, isoOf, isDate, daysLeft, addDays, groupOf, mostUrgent, inDue, cleanBarcode,
   guessLocation, matches, parseRows, placeName } from './logic.js';
 
 const $ = id => document.getElementById(id);
@@ -28,13 +28,14 @@ const state = {
   link: load('link', null),             // { url, key }
   pending: load('pending', {}),         // photos not yet uploaded: item ID -> photo ID
   syncedAt: load('syncedAt', ''),
-  filter: 'All',
+  cats: load('cats', {}),               // categories an older Sheet script couldn't store: item ID -> category
+  place: null, due: null, category: null, // filters; null shows everything
   query: '',
   sync: 'idle',
   syncError: '',
 };
 function save() {
-  for (const k of ['items', 'products', 'outItems', 'outProducts', 'link', 'pending', 'syncedAt']) {
+  for (const k of ['items', 'products', 'outItems', 'outProducts', 'link', 'pending', 'syncedAt', 'cats']) {
     localStorage.setItem(k, JSON.stringify(state[k]));
   }
 }
@@ -172,6 +173,25 @@ function learnBarcodes() {
   }
 }
 
+// A script from before categories drops them, so keep them here and send them once it has been updated.
+function keepCategories(fromSheet, merged) {
+  if (!fromSheet.length) return;
+  if (!('category' in fromSheet[0])) {
+    state.cats = {};
+    for (const i of state.items) if (i.category && merged.has(i.id)) state.cats[i.id] = i.category;
+    for (const i of merged.values()) i.category = state.cats[i.id] || '';
+    return;
+  }
+  for (const [id, category] of Object.entries(state.cats)) {
+    const i = merged.get(id);
+    if (i && !i.category) {
+      const next = { ...noLocal(i), category, updated: new Date().toISOString() };
+      merged.set(id, { ...next, photo: i.photo }); state.outItems[id] = next; again = true;
+    }
+  }
+  state.cats = {};
+}
+
 let syncing = false, again = false;
 async function sync() {
   if (!state.link) return renderStatus();
@@ -186,8 +206,11 @@ async function sync() {
     const merged = new Map(data.items.map(i => [i.id, i]));
     for (const i of Object.values(state.outItems)) i.status === 'In stock' ? merged.set(i.id, i) : merged.delete(i.id);
     for (const [id, photo] of Object.entries(state.pending)) if (merged.has(id)) merged.get(id).photo = `local:${photo}`;
+    keepCategories(data.items, merged);
     state.items = [];
-    for (const i of merged.values()) state.items.push({ ...i, location: placeName(i.location, placesIn(state.items)) });
+    for (const i of merged.values()) {
+      state.items.push({ ...i, location: placeName(i.location, placesIn(state.items)), category: placeName(i.category, categoriesIn(state.items)) });
+    }
     missing.clear();
     state.products = { ...Object.fromEntries(data.products.map(p => [p.barcode, p])), ...state.outProducts };
     learnBarcodes();
@@ -208,9 +231,6 @@ async function sync() {
 }
 
 // ---------- home ----------
-const GROUPS = [
-  ['nodate', 'Needs a date'], ['over', 'Past its date'], ['soon', 'Next 3 days'], ['stale', 'Past best before'], ['week', 'This week'], ['later', 'Later'], ['undated', 'No date'],
-];
 // Left undated on purpose, or still waiting for someone to read the label?
 const groupFor = i => !i.expiry && !i.check ? 'undated' : groupOf(daysLeft(i.expiry), i.dateType);
 const typeOf = i => i.dateType === 'Unknown' || !i.dateType ? 'Date' : i.dateType;
@@ -253,8 +273,8 @@ function finish(item, status) {
   toast(`${status === 'Used' ? 'Used' : 'Binned'} ${qty > 1 ? 'one ' : ''}${item.item}`, 'Undo', () => putItem(before));
 }
 
-function row(i) {
-  const rest = [Number(i.qty) > 1 && `×${i.qty}`, i.location].filter(Boolean).join(' · ');
+function row(i, showPlace = false) {
+  const rest = [Number(i.qty) > 1 && `×${i.qty}`, showPlace && i.location, i.category].filter(Boolean).join(' · ');
   const date = i.expiry && h('span', { class: i.dateType === 'Use by' ? 'useBy' : '' }, `${typeOf(i)} ${niceDate(i.expiry)}`);
   return h('li', { class: 'row' },
     h('button', { class: 'open', type: 'button', onclick: () => itemForm(i) },
@@ -289,28 +309,20 @@ function hero(first) {
     sticker(first, 'big'));
 }
 
-function shelf(items) {
-  const t = today();
-  const days = Array.from({ length: 14 }, (_, n) => {
-    const iso = addDays(t, n), d = new Date(iso + 'T12:00');
-    const here = items.filter(i => i.expiry === iso);
-    return h('li', { class: here.length ? 'has' : '' },
-      h('div', { class: 'stack' },
-        here.length > 3 && h('span', { class: 'more' }, `+${here.length - 3}`),
-        here.slice(0, 3).map(i => h('button', { type: 'button', 'aria-label': `${i.item}, ${niceDate(iso)}`, title: i.item, onclick: () => itemForm(i) }, thumb(i, 'mini')))),
-      h('span', { class: `day ${groupOf(n)}` }, h('b', {}, String(d.getDate())),
-        n === 0 ? 'Today' : d.toLocaleDateString('en-GB', { weekday: 'short' })));
-  });
-  return h('section', { class: 'shelf' }, h('h2', {}, 'Next two weeks'),
-    h('ol', { tabindex: '0', 'aria-label': 'Items by expiry day' }, days));
-}
-
 // The three standard places, then any others in use. A new place gets its own tab as soon as an item is in it.
 function placesIn(list) {
   const extra = new Set(list.map(i => i.location).filter(l => l && !LOCATIONS.includes(l)));
   return [...LOCATIONS, ...[...extra].sort((a, b) => a.localeCompare(b))];
 }
 const allPlaces = () => placesIn([...state.items, ...Object.values(state.products)]);
+function categoriesIn(list) {
+  const extra = new Set(list.map(i => i.category).filter(c => c && !CATEGORIES.includes(c)));
+  return [...CATEGORIES, ...[...extra].sort((a, b) => a.localeCompare(b))];
+}
+const byPlace = (list, tally = l => l.length) => [...placesIn(list), ''].map(place => {
+  const here = list.filter(i => (i.location || '') === place);
+  return here.length ? h('section', { class: 'group' }, h('h2', {}, place || 'No place yet', h('span', {}, String(tally(here)))), h('ul', {}, here.map(i => row(i)))) : null;
+});
 
 const count = list => list.reduce((n, i) => n + (Number(i.qty) || 1), 0);
 
@@ -323,15 +335,11 @@ function results(all) {
   // In a shop with no signal, say how old the answer is.
   const stale = state.link && state.sync === 'error' && state.syncedAt &&
     `Last synced ${new Date(state.syncedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.`;
-  const places = [...placesIn(found), ''];
   return [
     h('div', { class: 'answer', role: 'status' }, h('h2', {}, n ? `Yes, ${n} at home` : 'None at home'),
       stale && h('p', {}, stale)),
     h('div', { class: 'groups' },
-      places.map(place => {
-        const list = found.filter(i => i.location === place);
-        return list.length ? h('section', { class: 'group' }, h('h2', {}, place || 'No location', h('span', {}, String(count(list)))), h('ul', {}, list.map(row))) : null;
-      }),
+      byPlace(found, count),
       gone.length > 0 && h('section', { class: 'group' }, h('h2', {}, 'Had before, none left'),
         h('ul', {}, gone.slice(0, 20).map(p => h('li', { class: 'row past' }, thumb(p),
           h('span', { class: 'words' }, h('strong', {}, p.item), p.original && p.original !== p.item && h('span', { class: 'orig' }, p.original),
@@ -339,40 +347,74 @@ function results(all) {
   ];
 }
 
+// One set of filters. Each shows how many items it would leave, given the other two.
+const FILTERS = {
+  place: (i, v) => i.location === v,
+  due: (i, v) => inDue(i, v),
+  category: (i, v) => (i.category || '') === v,
+};
+const passes = (i, skip) => Object.entries(FILTERS).every(([k, test]) => k === skip || state[k] === null || test(i, state[k]));
+function choose(key, value) { state[key] = state[key] === value ? null : value; render(); }
+
+function tiles(all) {
+  const rest = all.filter(i => passes(i, 'place'));
+  const tile = (value, name) => {
+    const here = rest.filter(i => value === null || i.location === value);
+    const past = here.filter(i => inDue(i, 'past')).length;
+    return h('button', { type: 'button', class: 'tile', 'data-key': `place ${value}`, 'aria-pressed': String(state.place === value),
+      onclick: () => { state.place = value; render(); } },
+      h('strong', {}, name), h('span', {}, `${here.length} ${here.length === 1 ? 'item' : 'items'}`), past > 0 && h('span', {}, `${past} past date`));
+  };
+  return h('section', { class: 'where' }, h('h2', {}, 'Where things are'),
+    h('div', { class: 'tiles', role: 'group', 'aria-label': 'Filter by place' },
+      tile(null, 'Everywhere'), placesIn(all).filter(p => all.some(i => i.location === p)).map(p => tile(p, p)),
+      all.some(i => !i.location) && tile('', 'No place yet')));
+}
+
+function chips(all, key, label, options) {
+  const rest = all.filter(i => passes(i, key));
+  const n = v => rest.filter(i => FILTERS[key](i, v)).length;
+  const shown = options.filter(([v]) => state[key] === v || all.some(i => FILTERS[key](i, v)));
+  return shown.length > 0 && h('div', { class: 'filter' }, h('h3', {}, label),
+    h('div', { class: 'chips', role: 'group', 'aria-label': `Filter by ${label.toLowerCase()}` }, shown.map(([v, name]) =>
+      h('button', { type: 'button', 'data-key': `${key} ${v}`, 'aria-pressed': String(state[key] === v), onclick: () => choose(key, v) },
+        name, h('span', {}, String(n(v)))))));
+}
+
 function render() {
   const main = $('main');
-  const strip = main.querySelector('.shelf ol')?.scrollLeft || 0;
-  const when = i => i.expiry || (i.check ? '0' : '9');
+  const focus = main.contains(document.activeElement) ? document.activeElement.dataset.key : '';
+  const when = i => i.expiry || '9';
   const all = [...state.items].sort((a, b) => when(a).localeCompare(when(b)) || a.item.localeCompare(b.item));
   renderStatus();
   $('find').hidden = !all.length && !Object.keys(state.products).length;
   if (state.query && !$('find').hidden) { main.replaceChildren(...results(all)); return; }
   if (!all.length) {
     main.replaceChildren(h('section', { class: 'empty' },
-      h('h2', {}, 'Nothing on the shelf yet'),
-      h('p', {}, 'Scan a barcode to add your first item, or see how it looks with sample groceries.'),
+      h('h2', {}, 'Nothing stored yet'),
+      h('p', {}, 'Add your first item and where you keep it, or see how it looks with sample items.'),
       h('button', { type: 'button', class: 'line', onclick: addSamples }, 'Show sample items')));
     return;
   }
-  if (state.filter !== 'All' && !placesIn(all).includes(state.filter)) state.filter = 'All';
-  const shown = all.filter(i => state.filter === 'All' || i.location === state.filter);
-  const first = mostUrgent(all);
-  const chip = name => h('button', { type: 'button', 'aria-pressed': String(state.filter === name),
-    onclick: () => { state.filter = name; render(); } }, name);
+  // The last item in a place or category may have just gone.
+  if (state.place !== null && !all.some(i => FILTERS.place(i, state.place))) state.place = null;
+  if (state.category !== null && !all.some(i => FILTERS.category(i, state.category))) state.category = null;
+  const filtered = Object.keys(FILTERS).some(k => state[k] !== null);
+  const shown = all.filter(i => passes(i));
+  const first = !filtered && mostUrgent(all);
+  const cats = categoriesIn(all).filter(c => all.some(i => i.category === c));
   main.replaceChildren(...[
     all.some(isSample) && h('p', { class: 'note' }, 'These are sample items. ',
       h('button', { type: 'button', onclick: () => { state.items = state.items.filter(i => !isSample(i)); save(); render(); } }, 'Clear them')),
-    h('div', { class: 'lead' }, first && hero(first), shelf(all)),
-    h('div', { class: 'chips', role: 'group', 'aria-label': 'Filter by location' }, ['All', ...placesIn(all)].map(chip)),
-    shown.length ? h('div', { class: 'groups' }, GROUPS.map(([key, title]) => {
-      const list = shown.filter(i => groupFor(i) === key);
-      return list.length && h('section', { class: 'group' }, h('h2', {}, title, h('span', {}, String(list.length))), h('ul', {}, list.map(row)));
-    }).filter(Boolean)) : h('p', { class: 'none' }, `Nothing in the ${state.filter.toLowerCase()}.`),
+    tiles(all),
+    first && ['over', 'soon'].includes(groupFor(first)) && hero(first),
+    chips(all, 'due', 'Expiry', DUE),
+    cats.length > 0 && chips(all, 'category', 'Category', [...cats.map(c => [c, c]), ['', 'No category']]),
+    filtered && h('p', { class: 'shown', role: 'status' }, `Showing ${shown.length} of ${all.length}. `,
+      h('button', { type: 'button', onclick: () => { for (const k in FILTERS) state[k] = null; render(); } }, 'Clear filters')),
+    shown.length ? h('div', { class: 'groups' }, byPlace(shown)) : h('p', { class: 'none' }, 'Nothing matches these filters.'),
   ].filter(Boolean));
-  const ol = main.querySelector('.shelf ol');
-  if (ol) ol.scrollLeft = strip;
-  const chips = main.querySelector('.chips'), on = chips.querySelector('[aria-pressed="true"]');
-  chips.scrollLeft = on.offsetLeft + on.offsetWidth - chips.clientWidth + 16; // keep the chosen tab in view
+  if (focus) [...main.querySelectorAll('[data-key]')].find(e => e.dataset.key === focus)?.focus({ preventScroll: true });
 }
 
 function renderStatus() {
@@ -386,8 +428,8 @@ function renderStatus() {
 
 function addSamples() {
   const t = today();
-  const S = (n, item, original, size, d, dateType, location, qty = 1, photo = '', check = '') => ({
-    id: `sample-${n}`, item, original, size, qty, expiry: addDays(t, d), dateType, dateText: '', check, location, status: 'In stock', barcode: '', photo, updated: '' });
+  const S = (n, item, original, size, d, dateType, location, qty = 1, photo = '', check = '', category = '') => ({
+    id: `sample-${n}`, item, original, size, qty, expiry: d === null ? '' : addDays(t, d), dateType, dateText: '', check, location, category, status: 'In stock', barcode: '', photo, updated: '' });
   const off = 'https://images.openfoodfacts.org/images/products/';
   state.items.push(
     S(1, 'Silken tofu', '絹ごし豆腐', '300 g', 1, 'Use by', 'Fridge'),
@@ -398,7 +440,10 @@ function addSamples() {
     S(6, 'Prawn dumplings', '蝦餃', '12 pcs', 11, 'Best before', 'Freezer'),
     S(7, 'Nutella', '', '400 g', 170, 'Best before', 'Cupboard', 1, off + '301/762/042/2003/front_en.879.200.jpg'),
     S(8, 'Beanz in a rich tomato sauce', '', '415 g', 410, 'Best before', 'Cupboard', 4, off + '500/015/702/4671/front_en.459.200.jpg'),
-    S(9, 'Rice crackers', 'せんべい', '120 g', -12, 'Best before', 'Cupboard'));
+    S(9, 'Rice crackers', 'せんべい', '120 g', -12, 'Best before', 'Cupboard'),
+    S(10, 'Astragalus root slices', '北芪', '300 g', 95, 'Best before', 'Storage box', 1, '', '', 'Chinese herbs'),
+    S(11, 'Goji berries', '杞子', '', 24, 'Best before', 'Storage box', 2, '', '', 'Chinese herbs'),
+    S(12, 'AA batteries', '', '8 pcs', null, 'Unknown', 'Storage box', 1, '', '', 'Household'));
   save(); render();
 }
 
@@ -416,14 +461,28 @@ const panel = $('panel');
 function openPanel(title, ...body) {
   panel.setAttribute('aria-label', title);
   panel.replaceChildren(h('div', { class: 'head' }, h('h2', {}, title),
-    h('button', { type: 'button', class: 'x', 'aria-label': 'Close', onclick: () => panel.close() }, '×')), ...body);
+    h('button', { type: 'button', class: 'x', 'aria-label': 'Close', onclick: () => panel.close() }, '×')), ...body.filter(Boolean));
   if (!panel.open) panel.showModal();
   panel.scrollTop = 0;
 }
 panel.addEventListener('click', e => { if (e.target === panel) panel.close(); });
 
 const field = (label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
-const select = (name, list, value) => h('select', { name }, list.map(o => h('option', { value: o, selected: o === value }, o)));
+
+// A list that can also take a new name. read() gives null if a new name was chosen but not typed.
+function pickOrAdd(what, known, value, placeholder, none) {
+  const NEW = `+ New ${what}`;
+  const names = [...new Set([...known, value].filter(Boolean))];
+  const pick = h('select', { name: what }, [...(none ? [['', none]] : []), ...names.map(n => [n, n]), [NEW, NEW]]
+    .map(([v, text]) => h('option', { value: v, selected: v === value }, text)));
+  const input = h('input', { autocomplete: 'off', maxlength: '30', placeholder });
+  const extra = field(`Name of the new ${what}`, input);
+  extra.hidden = true;
+  pick.addEventListener('change', () => { extra.hidden = pick.value !== NEW; if (!extra.hidden) input.focus(); });
+  return { select: pick, extra, focus: () => input.focus(),
+    read: () => { if (pick.value !== NEW) return pick.value; const n = placeName(input.value, names); return !n || n === NEW ? null : n; } };
+}
+const OLD_SCRIPT = 'Categories are saved only on this phone until the script in your Sheet is updated.';
 
 // For a barcode nobody knows: attach it to something already in the list.
 function linkTo(code) {
@@ -452,12 +511,10 @@ function itemForm(item, { scanned = false, note = '', searchFor = '' } = {}) {
   const unsure = h('input', { type: 'checkbox', name: 'unsure', checked: !!item.check });
   date.addEventListener('change', () => { if (item.check) unsure.checked = false; }); // the date has just been checked
 
-  const NEW = '+ New place';
-  const place = select('location', [...new Set([...allPlaces(), item.location].filter(Boolean)), NEW], item.location || 'Fridge');
-  const newPlace = h('input', { name: 'newPlace', autocomplete: 'off', maxlength: '30', placeholder: 'For example, Garage' });
-  const newField = field('Name of the new place', newPlace);
-  newField.hidden = true;
-  place.addEventListener('change', () => { newField.hidden = place.value !== NEW; if (!newField.hidden) newPlace.focus(); });
+  // A new item starts in the place and category being looked at, which helps when filling a box.
+  const place = pickOrAdd('place', allPlaces(), item.location || state.place || 'Cupboard', 'For example, Garage');
+  const same = item.barcode && state.items.find(i => cleanBarcode(i.barcode) === item.barcode && i.category);
+  const category = pickOrAdd('category', categoriesIn(state.items), (item.category ?? (same ? same.category : isNew && state.category)) || '', 'For example, Spices', 'No category');
 
   let picked = null; // a new photo, shrunk and ready to save
   const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
@@ -478,15 +535,14 @@ function itemForm(item, { scanned = false, note = '', searchFor = '' } = {}) {
     const next = e.submitter?.value === 'next';
     const f = Object.fromEntries(new FormData(form));
     if (!f.item.trim()) { problem.textContent = 'Give the item a name.'; form.elements.namedItem('item').focus(); return; }
-    const where = f.location === NEW ? placeName(f.newPlace, allPlaces()) : f.location;
-    if (!where || ['all', NEW.toLowerCase()].includes(where.toLowerCase())) {
-      problem.textContent = where ? 'Choose a different name for the place.' : 'Name the new place.'; newPlace.focus(); return;
-    }
+    const where = place.read(), kind = category.read();
+    if (where === null) { problem.textContent = 'Name the new place.'; place.focus(); return; }
+    if (kind === null) { problem.textContent = 'Name the new category.'; category.focus(); return; }
     if (date.validity.badInput || (f.expiry && !isDate(f.expiry))) { problem.textContent = 'Finish the expiry date, or clear it.'; date.focus(); return; }
     const out = { original: '', size: '', dateText: '', barcode: '', photo: '', ...item,
       id: item.id || crypto.randomUUID(), item: f.item.trim(), original: f.original.trim(), size: f.size.trim(),
       qty: Math.max(1, Math.round(Number(f.qty)) || 1), expiry: f.expiry, dateType: f.expiry ? f.dateType : 'Unknown',
-      location: where, check: f.unsure ? 'CHECK' : '', status: 'In stock' };
+      location: where, category: kind, check: f.unsure ? 'CHECK' : '', status: 'In stock' };
     if (picked) {
       const id = crypto.randomUUID();
       try { await putBlob(`local:${id}`, picked); }
@@ -513,6 +569,9 @@ function itemForm(item, { scanned = false, note = '', searchFor = '' } = {}) {
       searchFor && h('a', { href: `https://www.google.com/search?q=${searchFor}`, target: '_blank', rel: 'noopener noreferrer' }, 'Search the web for it')),
     searchFor && linkTo(searchFor),
     item.dateText && h('p', { class: 'hint' }, `Label says: ${item.dateText}`),
+    h('div', { class: 'pair' }, field('Keep in', place.select), field('Category', category.select)),
+    place.extra, category.extra,
+    Object.keys(state.cats).length > 0 && h('p', { class: 'hint' }, OLD_SCRIPT),
     field('Expiry date (optional)', date),
     h('div', { class: 'quick', role: 'group', 'aria-label': 'Quick dates from today' },
       quick.map(([t, n]) => h('button', { type: 'button', onclick: () => { date.value = addDays(today(), n); if (item.check) unsure.checked = false; problem.textContent = ''; } }, t))),
@@ -521,8 +580,6 @@ function itemForm(item, { scanned = false, note = '', searchFor = '' } = {}) {
         h('input', { type: 'radio', name: 'dateType', value: t, checked: t === (DATE_TYPES.includes(item.dateType) ? item.dateType : 'Unknown') }), h('span', {}, t)))),
       h('p', { class: 'hint' }, 'Use by is about safety. Best before is about quality.')),
     h('label', { class: 'tick' }, unsure, 'I’m not sure about the date'),
-    field('Keep in', place),
-    newField,
     h('div', { class: 'pair' },
       h('div', { class: 'field' }, h('span', { id: 'qtyLabel' }, 'Quantity'), h('div', { class: 'step', role: 'group', 'aria-labelledby': 'qtyLabel' },
         h('button', { type: 'button', 'aria-label': 'One fewer', onclick: step(-1) }, '−'), qty,
@@ -563,10 +620,14 @@ function pastePanel() {
         h('div', {}, h('strong', {}, r.item), h('span', { class: 'meta' }, [r.expiry && r.dateType !== 'Unknown' && r.dateType, r.dateText && `Label: ${r.dateText}`, r.location, `×${r.qty}`].filter(Boolean).join(' · ')),
           r.check && h('span', { class: 'flag' }, r.expiry ? 'The AI was unsure. Check the date.' : 'No date found. Add one.')), date) };
     });
+    const category = pickOrAdd('category', categoriesIn(state.items), state.category || '', 'For example, Spices', 'No category');
+    const problem = h('p', { class: 'problem', role: 'alert' });
     out.replaceChildren(h('ul', { class: 'review' }, lines.map(l => l.el)),
+      field('Category for these items', category.select), category.extra, problem,
       h('button', { type: 'button', class: 'ink wide', onclick: () => {
-        const picked = lines.filter(l => l.on.checked);
-        picked.forEach(({ r, date }) => putItem({ ...r, id: crypto.randomUUID(), expiry: date.value,
+        const picked = lines.filter(l => l.on.checked), kind = category.read();
+        if (kind === null) { problem.textContent = 'Name the new category.'; category.focus(); return; }
+        picked.forEach(({ r, date }) => putItem({ ...r, id: crypto.randomUUID(), category: kind, expiry: date.value,
           check: !date.value || (r.check && date.value === r.expiry) ? r.check || 'CHECK' : '', status: 'In stock', barcode: '', photo: '' }));
         panel.close();
         toast(`Added ${picked.length} ${picked.length === 1 ? 'item' : 'items'}`);
@@ -610,6 +671,7 @@ function settingsPanel() {
   if (state.link) {
     openPanel('Google Sheet',
       h('p', { class: 'hint' }, state.syncError || 'Connected. Changes sync when you make them and when you open the app.'),
+      Object.keys(state.cats).length > 0 && h('p', { class: 'hint' }, `${OLD_SCRIPT} The steps are in the README.`),
       h('div', { class: 'acts' },
         h('button', { type: 'button', class: 'ink', onclick: () => { panel.close(); sync(); } }, 'Sync now'),
         h('button', { type: 'button', class: 'line', onclick: () => copy(inviteLink(state.link), 'Invite link copied') }, 'Copy invite link'),

@@ -9,9 +9,9 @@ const REMINDER_HOUR = 8;
 const REMIND_WITHIN_DAYS = 3;
 
 const FIELDS = ['item', 'original', 'size', 'qty', 'expiry', 'dateType', 'dateText', 'check',
-  'location', 'status', 'barcode', 'photo', 'id', 'updated'];
+  'location', 'status', 'barcode', 'photo', 'id', 'updated', 'category'];
 const HEADERS = ['Item', 'Original name', 'Size', 'Qty', 'Expiry date', 'Date type', 'Date text', 'Check',
-  'Location', 'Status', 'Barcode', 'Photo', 'ID', 'Updated'];
+  'Location', 'Status', 'Barcode', 'Photo', 'ID', 'Updated', 'Category'];
 const P_FIELDS = ['barcode', 'item', 'original', 'size', 'photo', 'location'];
 const P_HEADERS = ['Barcode', 'Item', 'Original name', 'Size', 'Photo', 'Location'];
 const STATUSES = ['In stock', 'Used', 'Binned'];
@@ -125,6 +125,7 @@ function sync_(items, products) {
     const old = byId.get(i.id);
     if (old && String(old.updated) > String(i.updated)) return;
     if (!STATUSES.includes(i.status)) i.status = 'In stock';
+    if (old && i.category === undefined) i.category = old.category; // a phone still on an older app
     if (old && !i.photo) { i.photo = old.photo; i.picture = old.picture; }
     i.row = write_(stock, FIELDS, i, old && old.row);
     byId.set(i.id, i);
