@@ -209,12 +209,14 @@ async function sync() {
 
 // ---------- home ----------
 const GROUPS = [
-  ['nodate', 'Needs a date'], ['over', 'Past its date'], ['soon', 'Next 3 days'], ['week', 'This week'], ['later', 'Later'],
+  ['nodate', 'Needs a date'], ['over', 'Past its date'], ['soon', 'Next 3 days'], ['week', 'This week'], ['later', 'Later'], ['undated', 'No date'],
 ];
+// Left undated on purpose, or still waiting for someone to read the label?
+const groupFor = i => !i.expiry && !i.check ? 'undated' : groupOf(daysLeft(i.expiry));
 const niceDate = iso => new Date(iso + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
-function dayTag(days) {
-  if (days === null) return ['?', 'no date'];
+function dayTag(days, cls) {
+  if (days === null) return [cls === 'undated' ? '–' : '?', 'no date'];
   if (days === 0) return ['0', 'today'];
   const n = Math.abs(days);
   if (days < 0) return [String(n), n === 1 ? 'day over' : 'days over'];
@@ -237,8 +239,8 @@ function thumb(i, cls = 'thumb') {
   return img;
 }
 function sticker(days, cls = '') {
-  const [n, label] = dayTag(days);
-  return h('span', { class: `sticker ${groupOf(days)} ${cls}` }, h('b', {}, n), h('small', {}, label));
+  const [n, label] = dayTag(days, cls);
+  return h('span', { class: `sticker ${cls === 'undated' ? '' : groupOf(days)} ${cls}` }, h('b', {}, n), h('small', {}, label));
 }
 
 function finish(item, status) {
@@ -255,7 +257,7 @@ function row(i) {
     Number(i.qty) > 1 && `×${i.qty}`, i.location].filter(Boolean).join(' · ');
   return h('li', { class: 'row' },
     h('button', { class: 'open', type: 'button', onclick: () => itemForm(i) },
-      sticker(days), thumb(i),
+      sticker(days, days === null ? groupFor(i) : ''), thumb(i),
       h('span', { class: 'words' },
         h('strong', {}, i.item),
         i.original && i.original !== i.item && h('span', { class: 'orig' }, i.original),
@@ -332,7 +334,8 @@ function results(all) {
 function render() {
   const main = $('main');
   const strip = main.querySelector('.shelf ol')?.scrollLeft || 0;
-  const all = [...state.items].sort((a, b) => (a.expiry || '0').localeCompare(b.expiry || '0') || a.item.localeCompare(b.item));
+  const when = i => i.expiry || (i.check ? '0' : '9');
+  const all = [...state.items].sort((a, b) => when(a).localeCompare(when(b)) || a.item.localeCompare(b.item));
   renderStatus();
   $('find').hidden = !all.length && !Object.keys(state.products).length;
   if (state.query && !$('find').hidden) { main.replaceChildren(...results(all)); return; }
@@ -354,7 +357,7 @@ function render() {
     h('div', { class: 'lead' }, first && hero(first), shelf(all)),
     h('div', { class: 'chips', role: 'group', 'aria-label': 'Filter by location' }, ['All', ...placesIn(all)].map(chip)),
     shown.length ? h('div', { class: 'groups' }, GROUPS.map(([key, title]) => {
-      const list = shown.filter(i => groupOf(daysLeft(i.expiry)) === key);
+      const list = shown.filter(i => groupFor(i) === key);
       return list.length && h('section', { class: 'group' }, h('h2', {}, title, h('span', {}, String(list.length))), h('ul', {}, list.map(row)));
     }).filter(Boolean)) : h('p', { class: 'none' }, `Nothing in the ${state.filter.toLowerCase()}.`),
   ].filter(Boolean));
@@ -467,11 +470,11 @@ function itemForm(item, { scanned = false, note = '', searchFor = '' } = {}) {
     if (!where || ['all', NEW.toLowerCase()].includes(where.toLowerCase())) {
       problem.textContent = where ? 'Choose a different name for the place.' : 'Name the new place.'; newPlace.focus(); return;
     }
-    if (!isDate(f.expiry)) { problem.textContent = 'Pick the expiry date.'; date.focus(); return; }
+    if (date.validity.badInput || (f.expiry && !isDate(f.expiry))) { problem.textContent = 'Finish the expiry date, or clear it.'; date.focus(); return; }
     const out = { original: '', size: '', dateText: '', barcode: '', photo: '', ...item,
       id: item.id || crypto.randomUUID(), item: f.item.trim(), original: f.original.trim(), size: f.size.trim(),
-      qty: Math.max(1, Math.round(Number(f.qty)) || 1), expiry: f.expiry, dateType: f.dateType,
-      location: where, check: '', status: 'In stock' };
+      qty: Math.max(1, Math.round(Number(f.qty)) || 1), expiry: f.expiry, dateType: f.expiry ? f.dateType : 'Unknown',
+      location: where, check: f.expiry ? '' : item.check || '', status: 'In stock' };
     if (picked) {
       const id = crypto.randomUUID();
       try { await putBlob(`local:${id}`, picked); }
@@ -498,7 +501,7 @@ function itemForm(item, { scanned = false, note = '', searchFor = '' } = {}) {
       searchFor && h('a', { href: `https://www.google.com/search?q=${searchFor}`, target: '_blank', rel: 'noopener noreferrer' }, 'Search the web for it')),
     searchFor && linkTo(searchFor),
     item.dateText && h('p', { class: 'hint' }, `Label says: ${item.dateText}`),
-    field('Expiry date', date),
+    field('Expiry date (optional)', date),
     h('div', { class: 'quick', role: 'group', 'aria-label': 'Quick dates from today' },
       quick.map(([t, n]) => h('button', { type: 'button', onclick: () => { date.value = addDays(today(), n); problem.textContent = ''; } }, t))),
     h('div', { class: 'pair' },
