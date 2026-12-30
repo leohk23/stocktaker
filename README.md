@@ -49,11 +49,18 @@ The script needs access to Google Drive for this, so only give Sheet edit access
 2. Reload the Sheet and choose **Stocktaker > Set up**. Google asks for the new permissions.
 3. Choose **Deploy > Manage deployments > Edit > New version > Deploy**. The link stays the same.
 
+## Adding items with AI
+
+ChatGPT, Muse or another assistant with a browser can add items in the app. Choose **With AI > Copy prompt** and save the prompt in the assistant. It follows [instructions.html](instructions.html).
+
+Open the invite link in the assistant's browser first, so it's connected to your Sheet. The link includes the passcode.
+
+Several assistants and people can add items at the same time.
+
 ## Working in the Sheet directly
 
 - You can edit rows or paste the AI's rows into the `Stock` tab, starting in column A. The app picks them up at the next sync.
 - Leave the `ID` and `Updated` columns alone.
 - Don't rename the tabs or reorder the columns.
-- AI assistants follow [instructions.html](instructions.html), which is part of the app. In the app, **With AI > Copy prompt** gives you the prompt to save in ChatGPT or Muse.
 
 Product names and photos come from [Open Food Facts](https://world.openfoodfacts.org), under the Open Database License.

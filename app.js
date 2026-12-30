@@ -440,6 +440,9 @@ function itemForm(item, { scanned = false, note = '', searchFor = '' } = {}) {
   const step = n => () => { qty.value = Math.max(1, (Number(qty.value) || 1) + n); };
   const problem = h('p', { class: 'problem', role: 'alert' });
 
+  const unsure = h('input', { type: 'checkbox', name: 'unsure', checked: !!item.check });
+  date.addEventListener('change', () => { if (item.check) unsure.checked = false; }); // the date has just been checked
+
   const NEW = '+ New place';
   const place = select('location', [...new Set([...allPlaces(), item.location].filter(Boolean)), NEW], item.location || 'Fridge');
   const newPlace = h('input', { name: 'newPlace', autocomplete: 'off', maxlength: '30', placeholder: 'For example, Garage' });
@@ -474,7 +477,7 @@ function itemForm(item, { scanned = false, note = '', searchFor = '' } = {}) {
     const out = { original: '', size: '', dateText: '', barcode: '', photo: '', ...item,
       id: item.id || crypto.randomUUID(), item: f.item.trim(), original: f.original.trim(), size: f.size.trim(),
       qty: Math.max(1, Math.round(Number(f.qty)) || 1), expiry: f.expiry, dateType: f.expiry ? f.dateType : 'Unknown',
-      location: where, check: f.expiry ? '' : item.check || '', status: 'In stock' };
+      location: where, check: f.unsure ? 'CHECK' : '', status: 'In stock' };
     if (picked) {
       const id = crypto.randomUUID();
       try { await putBlob(`local:${id}`, picked); }
@@ -503,7 +506,8 @@ function itemForm(item, { scanned = false, note = '', searchFor = '' } = {}) {
     item.dateText && h('p', { class: 'hint' }, `Label says: ${item.dateText}`),
     field('Expiry date (optional)', date),
     h('div', { class: 'quick', role: 'group', 'aria-label': 'Quick dates from today' },
-      quick.map(([t, n]) => h('button', { type: 'button', onclick: () => { date.value = addDays(today(), n); problem.textContent = ''; } }, t))),
+      quick.map(([t, n]) => h('button', { type: 'button', onclick: () => { date.value = addDays(today(), n); if (item.check) unsure.checked = false; problem.textContent = ''; } }, t))),
+    h('label', { class: 'tick' }, unsure, 'I’m not sure about the date'),
     h('div', { class: 'pair' },
       field('Date type', select('dateType', DATE_TYPES, item.dateType || 'Best before')),
       field('Keep in', place)),
@@ -524,11 +528,12 @@ function itemForm(item, { scanned = false, note = '', searchFor = '' } = {}) {
   if (isNew) (item.item ? date : form.elements.namedItem('item')).focus();
 }
 
-const sheetPrompt = () => `When I send grocery photos, open these instructions and follow them:
+const appPrompt = () => `When I send grocery photos, use your browser to add them to my Stocktaker app:
+${new URL('./', document.baseURI).href}
+First open these instructions and follow them:
 ${new URL('instructions.html', document.baseURI).href}
-Add the items to the "Stock" tab of my Stocktaker Google Sheet:
-[paste your Sheet link]
-Afterwards, list each item and expiry date you added, and anything marked CHECK.`;
+Use only the app, not the Google Sheet. If the top right says "Connect Sheet", stop and ask me for the invite link.
+Wait for "Synced" before you finish. Then list each item and expiry date you added, and anything you were not sure about.`;
 
 function pastePanel() {
   const box = h('textarea', { rows: '6', placeholder: 'Paste the AI’s reply here', 'aria-label': 'Rows from the AI' });
@@ -558,10 +563,10 @@ function pastePanel() {
   };
   box.addEventListener('input', read);
   openPanel('Add with AI',
-    h('h3', {}, 'If it can edit your Sheet'),
-    h('p', { class: 'hint' }, 'Save this prompt in Muse or ChatGPT and add your Sheet link. Then just send photos. It follows the ',
+    h('h3', {}, 'If it can use a browser'),
+    h('p', { class: 'hint' }, 'Save this prompt in Muse or ChatGPT, then just send photos. Its browser needs your invite link first: tap Synced, then Copy invite link. It follows the ',
       h('a', { href: 'instructions.html', target: '_blank' }, 'instructions page'), '.'),
-    h('button', { type: 'button', class: 'line wide', onclick: () => copy(sheetPrompt(), 'Prompt copied') }, 'Copy prompt'),
+    h('button', { type: 'button', class: 'line wide', onclick: () => copy(appPrompt(), 'Prompt copied') }, 'Copy prompt'),
     h('h3', {}, 'If it can only reply'),
     h('p', { class: 'hint' }, 'Send your photos with these instructions, then paste the reply below.'),
     h('button', { type: 'button', class: 'line wide', onclick: () => copy(AI_PROMPT, 'Instructions copied') }, 'Copy instructions'),

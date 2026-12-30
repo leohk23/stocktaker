@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Stocktaker: instructions for AI assistants</title>
-<meta name="description" content="How an AI assistant should add groceries to a Stocktaker Google Sheet.">
+<meta name="description" content="How an AI assistant should add groceries in the Stocktaker app.">
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -12,45 +12,56 @@
 <header class="top"><a href="./">Stocktaker</a></header>
 <main>
 <h1>Instructions for AI assistants</h1>
-<p>Add groceries from the person’s photos to the <b>Stock</b> tab of their Stocktaker Google Sheet. Add one row per product and expiry date.</p>
+<p>Add groceries from the person’s photos in the <a href="./">Stocktaker app</a>, using your browser. Add one item per product and expiry date. Use only the app: do not edit the Google Sheet behind it.</p>
 
-<h2>Before you type</h2>
+<h2>Before you start</h2>
+<p>Look at the top right of the app.</p>
 <ul>
-<li>Use the first empty row below the existing rows.</li>
-<li>Fill in columns A to J, plus K and L if you can. Leave columns M and N blank.</li>
-<li>Never change, sort or delete existing rows.</li>
-<li>Do not edit the other tabs, the headers or the script.</li>
+<li><b>Synced</b>: carry on.</li>
+<li><b>Connect Sheet</b>: stop and ask the person for their invite link. Anything you add before connecting stays in your browser, and they may never see it.</li>
 </ul>
 
-<h2>What goes in each column</h2>
+<h2>Add each item</h2>
+<ol>
+<li>Type the product’s name in the <b>Do we have…</b> box. If the same product with the same expiry date is already there, do not add it again. Tell the person instead. Then choose <b>Clear</b>.</li>
+<li>If you can read every digit under the barcode, choose <b>Scan</b>, type the number and choose <b>Find</b>. Never guess a digit. Otherwise, choose <b>By hand</b>.</li>
+<li>Fill in the form using the table below. If the app filled in the name, check that it matches the photo.</li>
+<li>Choose <b>Save</b>.</li>
+<li>Find the item in the list and check its name, date and place. The list spells out the month, so a swapped day and month is easy to spot.</li>
+</ol>
+
+<h2>What goes in the form</h2>
 <table>
-<thead><tr><th scope="col">Column</th><th scope="col">What to enter</th><th scope="col">Example</th></tr></thead>
+<thead><tr><th scope="col">Field</th><th scope="col">What to enter</th><th scope="col">Example</th></tr></thead>
 <tbody>
-<tr><th scope="row">A: Item</th><td>Item name in English.</td><td>Fresh milk</td></tr>
-<tr><th scope="row">B: Original name</th><td>Name as printed on the label, if it is not in English.</td><td>牛乳</td></tr>
-<tr><th scope="row">C: Size</th><td>Size or weight.</td><td>1 L</td></tr>
-<tr><th scope="row">D: Qty</th><td>Whole number.</td><td>2</td></tr>
-<tr><th scope="row">E: Expiry date</th><td>Always YYYY-MM-DD. If only month and year are shown, use the last day of the month. Never guess: leave it blank if you cannot read it.</td><td>2027-01-09</td></tr>
-<tr><th scope="row">F: Date type</th><td>Use by, Best before or Unknown.<br>消費期限 / 此日期前食用 = Use by.<br>賞味期限 / 此日期前最佳 = Best before.</td><td>Best before</td></tr>
-<tr><th scope="row">G: Date text</th><td>The date exactly as printed.</td><td>賞味期限 27.01.09</td></tr>
-<tr><th scope="row">H: Check</th><td>CHECK if anything is unclear, otherwise blank.</td><td></td></tr>
-<tr><th scope="row">I: Location</th><td>Fridge, Freezer, Cupboard, or another place already used in this column. Suggest the best one. Use a new place only if the person names it.</td><td>Fridge</td></tr>
-<tr><th scope="row">J: Status</th><td>Always In stock.</td><td>In stock</td></tr>
-<tr><th scope="row">K: Barcode</th><td>Optional. The digits printed under the barcode, without spaces. Only if every digit is readable. Never guess, and never look it up.</td><td>5000157024671</td></tr>
-<tr><th scope="row">L: Photo</th><td>Optional. If you can upload the photo of the item, select the cell and use Insert &gt; Image &gt; Insert image in cell. Never insert it over the cells, and never type a link. If you cannot upload it, leave the cell blank and say so.</td><td></td></tr>
+<tr><th scope="row">Name</th><td>Item name in English.</td><td>Fresh milk</td></tr>
+<tr><th scope="row">Add photo</th><td>Upload the person’s photo of the item, if you can. The button says <b>Change photo</b> if the app already found a picture: use it the same way. If you cannot upload, carry on and say so at the end.</td><td></td></tr>
+<tr><th scope="row">Expiry date</th><td>The date on the label. If only month and year are shown, use the last day of the month. Never guess: leave it blank if you cannot read it. Do not use the buttons such as <b>+1 week</b>, which count from today.</td><td>9 January 2027</td></tr>
+<tr><th scope="row">I’m not sure about the date</th><td>Tick this if the date is unclear or you could not read it. Leave it unticked if the item has no date at all.</td><td></td></tr>
+<tr><th scope="row">Date type</th><td>Use by, Best before or Unknown.<br>消費期限 / 此日期前食用 = Use by.<br>賞味期限 / 此日期前最佳 = Best before.</td><td>Best before</td></tr>
+<tr><th scope="row">Keep in</th><td>The best place from the list. Choose <b>+ New place</b> only if the person names one.</td><td>Fridge</td></tr>
+<tr><th scope="row">Quantity</th><td>How many they have with this date.</td><td>2</td></tr>
+<tr><th scope="row">Size</th><td>Size or weight.</td><td>1 L</td></tr>
+<tr><th scope="row">Name on the label</th><td>Name as printed, if it is not in English.</td><td>牛乳</td></tr>
 </tbody>
 </table>
 
 <h2>Reading dates</h2>
 <ul>
-<li>Japanese labels are year-month-day: 27.03.12 is 2027-03-12.</li>
+<li>Japanese labels are year-month-day: 27.03.12 is 12 March 2027.</li>
 <li>UK labels are day-month-year.</li>
-<li>If the order is unclear, put CHECK in column H.</li>
+<li>If the order is unclear, tick <b>I’m not sure about the date</b>.</li>
 <li>Ignore production dates (製造日, 生產日期) and batch codes such as L6123 14:32.</li>
 </ul>
 
+<h2>Leave alone</h2>
+<p>Unless the person asks, do not edit existing items or mark anything as used or binned. Never disconnect the app or share the invite link.</p>
+
 <h2>When you finish</h2>
-<p>Read the new rows back from the Sheet. Then list each item and expiry date you added, and anything marked CHECK. If an edit failed, say so.</p>
+<ol>
+<li>Wait until the top right says <b>Synced</b> before you close the browser. If it says <b>Not synced</b> or shows a number not synced, choose it, then <b>Sync now</b>.</li>
+<li>List each item and expiry date you added, anything you were not sure about, and anything that failed or was already there.</li>
+</ol>
 </main>
 </body>
 </html>

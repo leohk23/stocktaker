@@ -151,6 +151,7 @@ input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--leaf); }
 .code { font-size: 13px; color: var(--soft); margin-top: 5px; font-variant-numeric: tabular-nums; }
 .quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .quick button { min-height: 40px; padding: 0 11px; border-radius: 7px; background: var(--calm); font-size: 14px; font-weight: 600; }
+.tick { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 6px; font-size: 15px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .step { display: grid; grid-template-columns: 46px 1fr 46px; }
 .step button { background: var(--calm); border-radius: 8px; font-size: 21px; }
@@ -203,6 +204,9 @@ input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--leaf); }
 .guide h1 { font: 850 clamp(32px, 8vw, 48px)/1 var(--label); font-stretch: 88%; margin: 18px 0 14px; text-wrap: balance; }
 .guide h2 { font: 750 20px/1.2 var(--label); margin: 32px 0 10px; }
 .guide main ul { list-style: disc; padding-left: 22px; }
+.guide main ol { list-style: decimal; padding-left: 24px; }
+.guide main a { color: inherit; text-underline-offset: 3px; }
+.guide main p + ul { margin-top: 8px; }
 .guide li { margin: 5px 0; }
 .guide table { width: 100%; border-collapse: collapse; }
 .guide th, .guide td { padding: 10px 14px 10px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
